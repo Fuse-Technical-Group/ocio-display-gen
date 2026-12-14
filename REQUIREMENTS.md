@@ -48,7 +48,9 @@ recorded in the umbrella.
   manifest, machine-written measurements artifact, promotion by hash.
   Humans never edit measured values.
 - Radiometric claims require the explicit nits anchor recorded in the
-  show manifest; above-peak handling is a recorded, selectable policy.
+  show manifest; above-peak handling is a recorded, selectable policy,
+  and the highlight ceiling it limits at is recorded, at most the
+  measured peak.
 - No hardware I/O in this component — sessions (color-wrangler) own
   instruments and signal devices.
 

@@ -107,6 +107,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"Display reference space: {result.display_reference}")
     print(f"VP Radiometric nits anchor: {result.nits_anchor} cd/m\u00b2")
     print(f"VP Radiometric overflow policy: {result.overflow_policy}")
+    print(f"Highlight ceiling: {result.highlight_ceiling} cd/m\u00b2")
 
     print("\n\u2705 Successfully created OCIO config!")
     print(f"   Output file: {result.config_path}")

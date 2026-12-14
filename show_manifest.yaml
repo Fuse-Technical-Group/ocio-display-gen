@@ -104,6 +104,11 @@ ocio:
   #   "absolute": no adaptation — exact chromaticity, costs peak brightness
   #               and may single-channel clip when wall white differs from D65
   white_point_policy: "adapted"
+  # HIGHLIGHT CEILING (§spec:view-transform)
+  # cd/m² both rendering views limit highlights at: the ACES 2.0 tone
+  # scale rolls off to it, and VP Radiometric clamps or shoulders at it.
+  # Omit it to use the measured peak; it may not exceed that peak.
+  # highlight_ceiling: 1000.0
   # VP RADIOMETRIC VIEW (default view; §spec:view-transform)
   vp_radiometric:
     nits_anchor: 300.0        # cd/m² emitted for scene-linear 1.0 — the only

@@ -8,6 +8,7 @@ parse printed text is a script wearing a library's name.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -82,3 +83,37 @@ def test_generate_does_not_depend_on_the_working_directory(
     monkeypatch.chdir(tmp_path)
     result = generate(REPO / "show_manifest.yaml", output_dir=tmp_path / "out")
     assert result.config_path.is_file()
+
+
+def _manifest_with(tmp_path: Path, ocio_line: str) -> Path:
+    """The sample manifest and its measurements, with one line added to
+    its `ocio` mapping."""
+    shutil.copytree(REPO / "measurements", tmp_path / "measurements")
+    shutil.copy(REPO / "validation_settings.yaml", tmp_path)
+    text = (REPO / "show_manifest.yaml").read_text(encoding="utf-8")
+    manifest = tmp_path / "show_manifest.yaml"
+    manifest.write_text(
+        text.replace("\nocio:\n", f"\nocio:\n  {ocio_line}\n", 1),
+        encoding="utf-8",
+    )
+    return manifest
+
+
+def test_the_manifest_records_the_highlight_ceiling(tmp_path: Path) -> None:
+    result = generate(
+        _manifest_with(tmp_path, "highlight_ceiling: 1000.0"), output_dir=tmp_path
+    )
+    assert result.highlight_ceiling == 1000.0
+    assert "highlight ceiling 1000.0 cd/m²" in result.config_path.read_text()
+
+
+def test_the_highlight_ceiling_defaults_to_the_measured_peak(tmp_path: Path) -> None:
+    result = generate(REPO / "show_manifest.yaml", output_dir=tmp_path)
+    assert result.highlight_ceiling == result.characterization.peak_luminance
+
+
+def test_a_highlight_ceiling_above_the_peak_fails_generation(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="Highlight ceiling must"):
+        generate(
+            _manifest_with(tmp_path, "highlight_ceiling: 1e6"), output_dir=tmp_path
+        )

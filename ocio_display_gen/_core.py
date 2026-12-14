@@ -159,8 +159,32 @@ def _matrix_transform(matrix: npt.NDArray[np.floating[Any]]) -> OCIO.MatrixTrans
     return transform
 
 
+def resolve_highlight_ceiling(
+    characterization: DisplayCharacterization, highlight_ceiling: Optional[float]
+) -> float:
+    """
+    The highlight ceiling both rendering views limit at, in cd/m²
+    (§spec:view-transform): the measured peak where none is recorded.
+
+    Raises:
+        ValueError: For a ceiling above the measured peak, at or below
+            zero, or not finite.
+    """
+    peak = characterization.peak_luminance
+    if highlight_ceiling is None:
+        return peak
+    ceiling = float(highlight_ceiling)
+    if not (np.isfinite(ceiling) and 0.0 < ceiling <= peak):
+        raise ValueError(
+            f"Highlight ceiling must be a positive cd/m² value no higher than "
+            f"the measured peak of {peak} cd/m², got {highlight_ceiling}"
+        )
+    return ceiling
+
+
 def _measured_wall_gamut(
     characterization: DisplayCharacterization,
+    highlight_ceiling: float,
 ) -> Tuple[
     float,
     Tuple[float, float],
@@ -169,8 +193,9 @@ def _measured_wall_gamut(
     Tuple[float, float],
 ]:
     """
-    Measured peak and RGBW chromaticities parameterizing the ACES 2.0
-    fixed functions: (peak, red, green, blue, white_point).
+    The highlight ceiling and measured RGBW chromaticities parameterizing
+    the ACES 2.0 fixed functions: (peak, red, green, blue, white_point),
+    where peak is the ceiling the views limit at (§spec:view-transform).
 
     Raises:
         ValueError: For a missing measured white point.
@@ -179,12 +204,13 @@ def _measured_wall_gamut(
     if white_point is None:
         raise ValueError("Characterization has no measured white point")
     # ACES 2.0 fixed functions accept only integral peak_luminance; a
-    # measured peak is never integral. Quantize here — the one source of
-    # fixed-function parameterization — so the tone scale rounds to the
+    # measured peak is never integral, and a ceiling need not be.
+    # Quantize here — the one source of fixed-function
+    # parameterization — so the tone scale rounds to the
     # nearest nit (far below instrument repeatability) while the
     # radiometric anchor elsewhere keeps the measured value exactly.
     return (
-        float(round(characterization.peak_luminance)),
+        float(round(highlight_ceiling)),
         characterization.primaries["red"],
         characterization.primaries["green"],
         characterization.primaries["blue"],
@@ -488,6 +514,7 @@ def create_vp_radiometric_view_transform(
     nits_anchor: float,
     overflow_policy: str,
     chromatic_adaptation_transform: str = "CAT02",
+    highlight_ceiling: Optional[float] = None,
 ) -> OCIO.ViewTransform:
     """
     Build the VP Radiometric view transform (§spec:view-transform).
@@ -496,7 +523,7 @@ def create_vp_radiometric_view_transform(
     reference (CIE-XYZ-D65). Pipeline: nits anchor scale (scene-linear
     1.0 → anchor cd/m²), ACES 2.0 gamut compression in JMh at the
     wall-gamut boundary (untouched core, hue-preserving edge), AP0 →
-    display-reference matrix, then the above-peak overflow policy
+    display-reference matrix, then the above-ceiling overflow policy
     applied per channel in the wall's drive space via the same policy
     matrix the display colorspace uses. End-to-end system gamma is 1.0.
     The anchor, policy, and compressor parameterization are recorded in
@@ -508,13 +535,15 @@ def create_vp_radiometric_view_transform(
             space
         nits_anchor: cd/m² emitted for scene-linear 1.0 — the only
             placement knob
-        overflow_policy: "clamp" or "shoulder" above-peak handling
+        overflow_policy: "clamp" or "shoulder" above-ceiling handling
         chromatic_adaptation_transform: CAT for the drive-space matrix
             (adapted white point policy only)
+        highlight_ceiling: cd/m² the overflow policy and the gamut
+            compressor limit at; the measured peak where None
 
     Raises:
-        ValueError: For unknown overflow policies or a missing measured
-            white point.
+        ValueError: For unknown overflow policies, a missing measured
+            white point, or a ceiling `resolve_highlight_ceiling` refuses.
     """
     if overflow_policy not in OVERFLOW_POLICIES:
         raise ValueError(
@@ -528,15 +557,18 @@ def create_vp_radiometric_view_transform(
         raise ValueError(
             f"Nits anchor must be a positive finite value in cd/m², got {nits_anchor}"
         )
-    peak, red, green, blue, white_point = _measured_wall_gamut(characterization)
+    ceiling = resolve_highlight_ceiling(characterization, highlight_ceiling)
+    peak, red, green, blue, white_point = _measured_wall_gamut(
+        characterization, ceiling
+    )
 
     if overflow_policy == "shoulder":
         policy_note = (
-            f"shoulder (log rolloff from {SHOULDER_KNEE} of full drive, "
-            f"hard limit at peak)"
+            f"shoulder (log rolloff from {SHOULDER_KNEE} of the ceiling, "
+            f"hard limit at the ceiling)"
         )
     else:
-        policy_note = "clamp (hard clamp at peak, radiometric to the ceiling)"
+        policy_note = "clamp (hard clamp at the ceiling, radiometric to it)"
 
     vt = OCIO.ViewTransform(OCIO.REFERENCE_SPACE_SCENE)
     vt.setName(VP_RADIOMETRIC_VIEW)
@@ -546,8 +578,9 @@ def create_vp_radiometric_view_transform(
         f"compression at its boundary. "
         f"Nits anchor: scene-linear 1.0 = {nits_anchor} cd/m² "
         f"(unity system gamma). "
-        f"Overflow policy: {policy_note}. "
-        f"Gamut compressor: measured peak {peak} cd/m², "
+        f"Overflow policy: {policy_note}, highlight ceiling {ceiling} cd/m² "
+        f"(measured peak {characterization.peak_luminance} cd/m²). "
+        f"Gamut compressor: peak {peak} cd/m², "
         f"primaries {_describe_gamut(red, green, blue, white_point)}."
     )
 
@@ -585,15 +618,24 @@ def create_vp_radiometric_view_transform(
     drive = _drive_space_matrix(characterization, chromatic_adaptation_transform)
     group.appendTransform(_matrix_transform(drive))
 
-    # Stage 5: above-peak overflow policy, per channel in drive space.
-    # One-sided max clamp only: negatives pass through untouched here —
-    # the display colorspace clips low.
+    # Stage 5: above-ceiling overflow policy, per channel in drive space
+    # rescaled so 1.0 is the ceiling. One-sided max clamp only: negatives
+    # pass through untouched here — the display colorspace clips low. At
+    # the default ceiling the rescale is the identity and is left out,
+    # so a config recorded without a ceiling keeps its transforms.
+    ceiling_drive = ceiling / characterization.peak_luminance
+    if ceiling_drive != 1.0:
+        group.appendTransform(
+            _matrix_transform(np.diag([1.0 / ceiling_drive] * 3 + [1.0]))
+        )
     if overflow_policy == "shoulder":
         group.appendTransform(_shoulder_overflow_transform())
-    ceiling = OCIO.RangeTransform()
-    ceiling.setMaxInValue(1.0)
-    ceiling.setMaxOutValue(1.0)
-    group.appendTransform(ceiling)
+    limit = OCIO.RangeTransform()
+    limit.setMaxInValue(1.0)
+    limit.setMaxOutValue(1.0)
+    group.appendTransform(limit)
+    if ceiling_drive != 1.0:
+        group.appendTransform(_matrix_transform(np.diag([ceiling_drive] * 3 + [1.0])))
 
     # Stage 6: back to display reference for the display colorspace.
     group.appendTransform(_matrix_transform(np.linalg.inv(drive)))
@@ -605,6 +647,7 @@ def create_vp_radiometric_view_transform(
 def create_aces2_view_transform(
     characterization: DisplayCharacterization,
     chromatic_adaptation_transform: str = "CAT02",
+    highlight_ceiling: Optional[float] = None,
 ) -> OCIO.ViewTransform:
     """
     Build the ACES 2.0 view transform (§spec:view-transform).
@@ -631,11 +674,17 @@ def create_aces2_view_transform(
             limiting gamut and the drive-space matrix
         chromatic_adaptation_transform: CAT for the drive-space matrix
             (adapted white point policy only)
+        highlight_ceiling: cd/m² the tone scale rolls off to; the
+            measured peak where None
 
     Raises:
-        ValueError: For a missing measured white point.
+        ValueError: For a missing measured white point, or a ceiling
+            `resolve_highlight_ceiling` refuses.
     """
-    peak, red, green, blue, white_point = _measured_wall_gamut(characterization)
+    ceiling = resolve_highlight_ceiling(characterization, highlight_ceiling)
+    peak, red, green, blue, white_point = _measured_wall_gamut(
+        characterization, ceiling
+    )
 
     vt = OCIO.ViewTransform(OCIO.REFERENCE_SPACE_SCENE)
     vt.setName(ACES2_VIEW)
@@ -643,20 +692,33 @@ def create_aces2_view_transform(
         f"ACES 2.0 output transform for {characterization.name}: "
         f"full tone scale and chroma compression for finished content "
         f"(IMAG, brand content), limited to the wall's measured gamut "
-        f"and peak. Parameterization: peak {peak} cd/m², limiting "
+        f"and the highlight ceiling. Parameterization: highlight ceiling "
+        f"{ceiling} cd/m² (measured peak {characterization.peak_luminance} "
+        f"cd/m², tone scale peak {peak} cd/m²), limiting "
         f"gamut {_describe_gamut(red, green, blue, white_point)}."
     )
 
     group = OCIO.GroupTransform()
 
     # Stage 1: ACES 2.0 output transform, limited to the wall's
-    # measured gamut and peak. Output is display-linear RGB in the
-    # limiting primaries, 1.0 = 100 cd/m².
+    # measured gamut and the highlight ceiling. Output is display-linear
+    # RGB in the limiting primaries, 1.0 = 100 cd/m².
     output_transform = OCIO.FixedFunctionTransform(
         OCIO.FIXED_FUNCTION_ACES_OUTPUT_TRANSFORM_20,
         params=[peak, *red, *green, *blue, *white_point],
     )
     group.appendTransform(output_transform)
+
+    # The tone scale runs about 1% past its peak parameter at extreme
+    # input. At the measured peak the display colorspace's clip absorbs
+    # that; below it nothing would, so the view clamps each channel at
+    # the ceiling itself. Left out at the default ceiling, so a config
+    # recorded without one keeps its transforms.
+    if ceiling < characterization.peak_luminance:
+        limit = OCIO.RangeTransform()
+        limit.setMaxInValue(ceiling / REFERENCE_LUMINANCE)
+        limit.setMaxOutValue(ceiling / REFERENCE_LUMINANCE)
+        group.appendTransform(limit)
 
     # Stage 2: wall display-linear RGB → display reference XYZ via the
     # exact inverse of the display colorspace's policy matrix, so the
@@ -682,6 +744,7 @@ def register_display(
     nits_anchor: float = DEFAULT_NITS_ANCHOR,
     overflow_policy: str = DEFAULT_OVERFLOW_POLICY,
     chromatic_adaptation_transform: str = "CAT02",
+    highlight_ceiling: Optional[float] = None,
 ) -> str:
     """
     Register the wall as a named OCIO display with its views.
@@ -702,9 +765,11 @@ def register_display(
         characterization: Measured display data parameterizing the VP
             Radiometric view
         nits_anchor: cd/m² emitted for scene-linear 1.0
-        overflow_policy: "clamp" or "shoulder" above-peak handling
+        overflow_policy: "clamp" or "shoulder" above-ceiling handling
         chromatic_adaptation_transform: CAT for D65 → wall white
             (adapted policy only)
+        highlight_ceiling: cd/m² both rendering views limit at; the
+            measured peak where None
 
     Returns:
         The registered display name
@@ -730,9 +795,10 @@ def register_display(
         nits_anchor,
         overflow_policy,
         chromatic_adaptation_transform,
+        highlight_ceiling,
     )
     aces2_view_transform = create_aces2_view_transform(
-        characterization, chromatic_adaptation_transform
+        characterization, chromatic_adaptation_transform, highlight_ceiling
     )
     config.addColorSpace(colorspace)
     config.addViewTransform(vp_view_transform)

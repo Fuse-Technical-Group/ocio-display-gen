@@ -159,3 +159,41 @@ def test_missing_white_point_raises() -> None:
     char.white_point = None
     with pytest.raises(ValueError, match="white point"):
         create_aces2_view_transform(char)
+
+
+# --- Highlight ceiling ---
+
+CEILING = 600.0
+
+
+@pytest.fixture(scope="module")
+def ceiling_setup(tmp_path_factory: pytest.TempPathFactory) -> Setup:
+    return build_reloaded_config(
+        tmp_path_factory, "wall_aces2_ceiling.ocio", highlight_ceiling=CEILING
+    )
+
+
+def test_the_curve_rolls_off_to_the_ceiling(ceiling_setup: Setup) -> None:
+    cpu = view_cpu(ceiling_setup)
+    nits = decode_nits(np.array(cpu.applyRGB([1e4, 1e4, 1e4])))
+    assert np.allclose(nits, CEILING, rtol=2e-2)
+    assert np.all(nits <= CEILING * 1.001)
+
+
+def test_the_curve_is_parameterized_by_the_ceiling(ceiling_setup: Setup) -> None:
+    cfg, _ = ceiling_setup
+    group = cfg.getViewTransform(ACES2_VIEW).getTransform(
+        OCIO.VIEWTRANSFORM_DIR_FROM_REFERENCE
+    )
+    params = [
+        t.getParams()
+        for t in group
+        if isinstance(t, OCIO.FixedFunctionTransform)
+        and t.getStyle() == OCIO.FIXED_FUNCTION_ACES_OUTPUT_TRANSFORM_20
+    ]
+    assert [p[0] for p in params] == [CEILING]
+
+
+def test_description_records_the_ceiling() -> None:
+    vt = create_aces2_view_transform(make_characterization(), highlight_ceiling=CEILING)
+    assert f"highlight ceiling {CEILING} cd/m²" in vt.getDescription()
