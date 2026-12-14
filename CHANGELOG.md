@@ -1,3 +1,10 @@
+# [0.8.0](https://github.com/Fuse-Technical-Group/ocio-display-gen/compare/v0.7.0...v0.8.0) (2026-12-14)
+
+
+### Features
+
+* limit both rendering views at a recorded highlight ceiling ([08336e2](https://github.com/Fuse-Technical-Group/ocio-display-gen/commit/08336e2cf9dd294b43ae4227071a8bb783891731))
+
 # [0.7.0](https://github.com/Fuse-Technical-Group/ocio-display-gen/compare/v0.6.0...v0.7.0) (2026-09-01)
 
 
