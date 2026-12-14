@@ -291,7 +291,7 @@ def test_fractional_measured_peak_parameterizes_the_fixed_functions(
 
     char = make_characterization()
     char.peak_luminance = 601.886
-    peak, _red, _green, _blue, _white = _measured_wall_gamut(char)
+    peak, _red, _green, _blue, _white = _measured_wall_gamut(char, char.peak_luminance)
     assert peak == 602.0
     assert char.peak_luminance == 601.886
     # The full registration path parameterizes the fixed functions with

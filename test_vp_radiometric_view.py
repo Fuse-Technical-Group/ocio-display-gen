@@ -339,3 +339,93 @@ def test_description_survives_reload(shoulder_setup: Setup) -> None:
     desc = cfg.getViewTransform(VP_RADIOMETRIC_VIEW).getDescription()
     assert "300.0 cd/m²" in desc
     assert "shoulder" in desc
+
+
+# --- Highlight ceiling (§spec:view-transform) ---
+
+#: A ceiling below the test wall's 1000 cd/m² peak.
+CEILING = 600.0
+
+
+@pytest.fixture(scope="module")
+def ceiling_setup(tmp_path_factory: pytest.TempPathFactory) -> Setup:
+    return build_reloaded_config(
+        tmp_path_factory,
+        "wall_ceiling.ocio",
+        nits_anchor=NITS_ANCHOR,
+        overflow_policy="clamp",
+        highlight_ceiling=CEILING,
+    )
+
+
+@pytest.fixture(scope="module")
+def ceiling_shoulder_setup(tmp_path_factory: pytest.TempPathFactory) -> Setup:
+    return build_reloaded_config(
+        tmp_path_factory,
+        "wall_ceiling_shoulder.ocio",
+        nits_anchor=NITS_ANCHOR,
+        overflow_policy="shoulder",
+        highlight_ceiling=CEILING,
+    )
+
+
+def gamut_compressor_peak(setup: Setup) -> float:
+    cfg, _ = setup
+    group = cfg.getViewTransform(VP_RADIOMETRIC_VIEW).getTransform(
+        OCIO.VIEWTRANSFORM_DIR_FROM_REFERENCE
+    )
+    for transform in group:
+        if (
+            isinstance(transform, OCIO.FixedFunctionTransform)
+            and transform.getStyle() == OCIO.FIXED_FUNCTION_ACES_GAMUT_COMPRESS_20
+        ):
+            return float(transform.getParams()[0])
+    raise AssertionError("no gamut compressor in the VP Radiometric view")
+
+
+def test_the_ceiling_defaults_to_the_measured_peak(clamp_setup: Setup) -> None:
+    assert gamut_compressor_peak(clamp_setup) == PEAK_LUMINANCE
+
+
+def test_the_ceiling_limits_the_gamut_compressor(ceiling_setup: Setup) -> None:
+    assert gamut_compressor_peak(ceiling_setup) == CEILING
+
+
+def test_below_the_ceiling_the_anchor_still_holds(ceiling_setup: Setup) -> None:
+    cpu = view_cpu(ceiling_setup)
+    for v in (0.05, 0.5, 1.0, 1.9):
+        decoded = apply_neutral(cpu, v) ** GAMMA * PEAK_LUMINANCE
+        assert np.allclose(decoded, v * NITS_ANCHOR, rtol=1e-3, atol=0.05), f"scene {v}"
+
+
+def test_clamp_flat_lines_at_the_ceiling(ceiling_setup: Setup) -> None:
+    cpu = view_cpu(ceiling_setup)
+    for v in (2.1, 5.0, 100.0):
+        decoded = apply_neutral(cpu, v) ** GAMMA * PEAK_LUMINANCE
+        assert np.allclose(decoded, CEILING, rtol=1e-3), f"scene {v}"
+
+
+def test_shoulder_reaches_the_ceiling_and_not_the_peak(
+    ceiling_shoulder_setup: Setup,
+) -> None:
+    cpu = view_cpu(ceiling_shoulder_setup)
+    decoded = apply_neutral(cpu, 100.0) ** GAMMA * PEAK_LUMINANCE
+    assert np.allclose(decoded, CEILING, rtol=1e-3)
+    below_knee = 0.5 * CEILING / NITS_ANCHOR
+    decoded = apply_neutral(cpu, below_knee) ** GAMMA * PEAK_LUMINANCE
+    assert np.allclose(decoded, below_knee * NITS_ANCHOR, rtol=1e-3)
+
+
+@pytest.mark.parametrize("ceiling", [PEAK_LUMINANCE + 1.0, 0.0, -5.0, float("nan")])
+def test_a_ceiling_above_the_peak_or_not_positive_raises(ceiling: float) -> None:
+    with pytest.raises(ValueError, match="Highlight ceiling must"):
+        create_vp_radiometric_view_transform(
+            make_characterization(), NITS_ANCHOR, "clamp", highlight_ceiling=ceiling
+        )
+
+
+def test_description_records_the_ceiling() -> None:
+    vt = create_vp_radiometric_view_transform(
+        make_characterization(), NITS_ANCHOR, "clamp", highlight_ceiling=CEILING
+    )
+    assert f"highlight ceiling {CEILING} cd/m²" in vt.getDescription()

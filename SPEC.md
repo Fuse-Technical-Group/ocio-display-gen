@@ -105,6 +105,30 @@ contrast through the whole range (~1.55 log-log slope at mid-gray;
 the entire gamut interior. It is photographic by design and
 radiometric nowhere — correct for pictures, wrong for light sources.
 
+**Highlight ceiling.** Both rendering views limit highlights at a
+highlight ceiling in cd/m², recorded per show. The ceiling defaults to
+the measured peak and shall not exceed it. It parameterizes the ACES 2.0
+output transform's peak, the VP Radiometric gamut compressor's peak, and
+the luminance at which the VP Radiometric overflow policy reaches its
+limit. The ACES 2.0 tone scale runs about 1% past its peak parameter at
+extreme input, so that view also clamps each channel at the ceiling. The
+display colorspace keeps the measured peak, so it stays exact.
+A ceiling above the measured peak, at or below zero, or not finite fails
+generation.
+
+*Why a ceiling apart from the peak*: the measured peak is what the wall
+can emit, and the ceiling is what the show lets it emit. A camera
+photographing the wall records nothing above its own clip point, so a
+ceiling at that point places the roll-off where the camera clips. Panels
+also perform worst near full drive, in color shift, uniformity, and power
+and thermal limits. *Why the peak is the default*: a lower default
+withholds wall capability from every rendering. Brightness changes
+belong ahead of the view in scene-linear, where raising them compresses
+more of the range into the same ceiling. *Rejected*: a ceiling below the
+peak held in reserve for a display-side gain after the tone curve. It
+spends capability at every setting to preserve a highlight shape that
+clips anyway once the gain exceeds the reserve.
+
 **Colorimetric (no rendering).** Bare display colorspace with hard
 clip, for measurement and verification work.
 

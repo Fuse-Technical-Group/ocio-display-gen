@@ -33,6 +33,7 @@ from ocio_display_gen._core import (
     probe_directory,
     record_provenance,
     register_display,
+    resolve_highlight_ceiling,
     validate_display_reference,
     validate_inputs,
     write_probe_imagery,
@@ -59,6 +60,7 @@ class GeneratedConfig:
     provenance: Provenance
     nits_anchor: float
     overflow_policy: str
+    highlight_ceiling: float
     scene_reference: str
     display_reference: str
 
@@ -74,6 +76,20 @@ def _vp_settings(manifest: dict[str, Any]) -> tuple[float, str]:
             f"'ocio.vp_radiometric.nits_anchor' must be a number, got {raw!r}"
         ) from exc
     return anchor, settings.get("overflow_policy", DEFAULT_OVERFLOW_POLICY)
+
+
+def _highlight_ceiling(manifest: dict[str, Any]) -> float | None:
+    """The recorded highlight ceiling in cd/m², or None to take the
+    measured peak (§spec:view-transform)."""
+    raw = manifest.get("ocio", {}).get("highlight_ceiling")
+    if raw is None:
+        return None
+    try:
+        return float(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"'ocio.highlight_ceiling' must be a number in cd/m², got {raw!r}"
+        ) from exc
 
 
 def generate(
@@ -101,6 +117,9 @@ def generate(
         )
     characterization = create_characterization(manifest, measurements)
     nits_anchor, overflow_policy = _vp_settings(manifest)
+    highlight_ceiling = resolve_highlight_ceiling(
+        characterization, _highlight_ceiling(manifest)
+    )
 
     destination = Path(output_dir) if output_dir is not None else manifest_path.parent
     destination.mkdir(parents=True, exist_ok=True)
@@ -116,6 +135,7 @@ def generate(
         characterization,
         nits_anchor=nits_anchor,
         overflow_policy=overflow_policy,
+        highlight_ceiling=highlight_ceiling,
     )
     record_provenance(config, provenance, manifest.get("show", {}).get("description"))
     try:
@@ -146,6 +166,7 @@ def generate(
         provenance=provenance,
         nits_anchor=nits_anchor,
         overflow_policy=overflow_policy,
+        highlight_ceiling=highlight_ceiling,
         scene_reference=scene_reference,
         display_reference=display_reference,
     )
