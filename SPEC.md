@@ -6,8 +6,8 @@ Component spec for the **generate layer** of
 system problem, four-layer architecture, artifact contracts, measurement
 sessions, and verification policy live in the umbrella spec; sections
 here refine the generate layer only. Terminology follows the umbrella,
-except that "display" means any display characterized in native mode; an
-LED display is one kind. "OCIO display" means the config entry that
+except that "display" means any display characterized in native mode; a
+tiled display is one kind. "OCIO display" means the config entry that
 represents it.
 
 ## Problem §spec:problem

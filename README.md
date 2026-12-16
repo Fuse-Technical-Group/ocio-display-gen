@@ -19,7 +19,7 @@ because with them on, one code value no longer produces one light
 level. The show manifest declares which features are on, and the
 generator records that state in the config.
 
-An LED display is the usual example. Its primaries, white point, peak
+A tiled display is the usual example. Its primaries, white point, peak
 luminance, and response are whatever the panels and their processor
 produce. An LCD that can bypass its own color processing works the same
 way.
@@ -56,7 +56,7 @@ Generate a config from the show manifest in the working directory:
 uv run ocio-display-gen
 ```
 
-The repository ships a manifest and measurements of an LED display, so
+The repository ships a manifest and measurements of a display, so
 the command produces a config without any setup. It writes three things beside the
 manifest:
 
@@ -85,7 +85,7 @@ the config again.
 
 | View | Use it for |
 | --- | --- |
-| VP Radiometric (default) | A display photographed as a light source, such as an LED display in virtual production. Scene-linear values become absolute light, and only colors past the display's gamut are compressed. |
+| VP Radiometric (default) | A display photographed as a light source, such as a tiled display in virtual production. Scene-linear values become absolute light, and only colors past the display's gamut are compressed. |
 | ACES 2.0 | A display showing finished pictures, such as image magnification or brand content. The ACES 2.0 output transform tone-maps to the display's measured peak and primaries. |
 | Colorimetric | Measurement and verification. No rendering, and a hard clip at the gamut boundary. |
 
