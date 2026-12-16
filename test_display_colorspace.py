@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the display-referred wall colorspace builder."""
+"""Tests for the LED display's display-referred colorspace builder."""
 
 import colour
 import numpy as np
@@ -7,12 +7,12 @@ import pytest
 
 import PyOpenColorIO as OCIO
 from conftest import (
+    DISPLAY_PRIMARIES,
+    DISPLAY_WHITEPOINT,
     GAMMA,
     PEAK_LUMINANCE,
     SAMPLE_INTENSITY,
     STUDIO_CONFIG_URI,
-    WALL_PRIMARIES,
-    WALL_WHITEPOINT,
     d65_xyz,
     load_sample_inputs,
     make_characterization,
@@ -32,9 +32,9 @@ PQ_100_NITS = 0.50808
 PQ_1000_NITS = 0.75183
 
 
-def wall_processor(char: DisplayCharacterization) -> OCIO.CPUProcessor:
-    """Add the wall colorspace to the studio config and return a
-    display-reference → wall CPU processor."""
+def display_processor(char: DisplayCharacterization) -> OCIO.CPUProcessor:
+    """Add the LED display's colorspace to the studio config and return
+    a display-reference → LED display CPU processor."""
     config = OCIO.Config.CreateFromFile(STUDIO_CONFIG_URI)
     cs = create_display_colorspace_from_characterization(char)
     config.addColorSpace(cs)
@@ -49,15 +49,15 @@ def test_colorspace_is_display_referred() -> None:
 
 
 def test_gamma_peak_white_hits_full_code() -> None:
-    cpu = wall_processor(make_characterization("GAMMA"))
-    # 1000 nits D65 white = wall peak → code value 1.0 per channel
+    cpu = display_processor(make_characterization("GAMMA"))
+    # 1000 nits D65 white = display peak → code value 1.0 per channel
     out = cpu.applyRGB(list(d65_xyz(10.0)))
     assert np.allclose(out, [1.0, 1.0, 1.0], atol=1e-4)
 
 
 def test_gamma_100_nits_white() -> None:
-    cpu = wall_processor(make_characterization("GAMMA"))
-    # 100 nits on a 1000-nit wall: linear 0.1 → 0.1**(1/2.4)
+    cpu = display_processor(make_characterization("GAMMA"))
+    # 100 nits on a 1000-nit display: linear 0.1 → 0.1**(1/2.4)
     expected = (100.0 / PEAK_LUMINANCE) ** (1.0 / GAMMA)
     out = cpu.applyRGB(list(d65_xyz(1.0)))
     assert np.allclose(out, [expected] * 3, atol=1e-4)
@@ -65,15 +65,15 @@ def test_gamma_100_nits_white() -> None:
 
 def test_gamma_primaries_match_colour_science() -> None:
     char = make_characterization("GAMMA")
-    cpu = wall_processor(char)
+    cpu = display_processor(char)
 
-    wall_cs = colour.RGB_Colourspace(
-        "Wall", WALL_PRIMARIES, np.array(WALL_WHITEPOINT), "Wall White"
+    display_cs = colour.RGB_Colourspace(
+        "Display", DISPLAY_PRIMARIES, np.array(DISPLAY_WHITEPOINT), "Display White"
     )
-    wall_cs.use_derived_transformation_matrices()
-    matrix = wall_cs.matrix_XYZ_to_RGB  # wall white is D65 → CAT is identity
+    display_cs.use_derived_transformation_matrices()
+    matrix = display_cs.matrix_XYZ_to_RGB  # display white is D65 → CAT is identity
 
-    for xy in WALL_PRIMARIES:
+    for xy in DISPLAY_PRIMARIES:
         xyz = colour.xyY_to_XYZ(np.array([xy[0], xy[1], 1.0]))
         rgb = matrix @ xyz
         rgb = np.clip(rgb * (100.0 / PEAK_LUMINANCE), 0.0, 1.0)
@@ -87,7 +87,7 @@ def test_gamma_primaries_match_colour_science() -> None:
 
 
 def test_pq_absolute_encoding() -> None:
-    cpu = wall_processor(make_characterization("PQ"))
+    cpu = display_processor(make_characterization("PQ"))
     out = cpu.applyRGB(list(d65_xyz(1.0)))
     assert np.allclose(out, [PQ_100_NITS] * 3, atol=1e-4)
     out = cpu.applyRGB(list(d65_xyz(10.0)))
@@ -95,8 +95,8 @@ def test_pq_absolute_encoding() -> None:
 
 
 def test_pq_clips_at_measured_peak() -> None:
-    cpu = wall_processor(make_characterization("PQ"))
-    # 2000 nits input on a 1000-nit wall clips to the peak's code value
+    cpu = display_processor(make_characterization("PQ"))
+    # 2000 nits input on a 1000-nit display clips to the peak's code value
     out = cpu.applyRGB(list(d65_xyz(20.0)))
     assert np.allclose(out, [PQ_1000_NITS] * 3, atol=1e-4)
 
@@ -106,22 +106,23 @@ def test_hlg_raises_not_implemented() -> None:
         create_display_colorspace_from_characterization(make_characterization("HLG"))
 
 
-# White point policy (§spec:white-point). The sample wall white IS D65,
-# where adapted and absolute coincide, so these use a non-D65 wall white.
-NON_D65_WALL_WHITE = (0.3050, 0.3200)
+# White point policy (§spec:white-point). The sample display white IS
+# D65, where adapted and absolute coincide, so these use a non-D65
+# display white.
+NON_D65_DISPLAY_WHITE = (0.3050, 0.3200)
 
 
-def non_d65_wall_space() -> colour.RGB_Colourspace:
-    wall_cs = colour.RGB_Colourspace(
-        "Wall", WALL_PRIMARIES, np.array(NON_D65_WALL_WHITE), "Wall White"
+def non_d65_display_space() -> colour.RGB_Colourspace:
+    display_cs = colour.RGB_Colourspace(
+        "Display", DISPLAY_PRIMARIES, np.array(NON_D65_DISPLAY_WHITE), "Display White"
     )
-    wall_cs.use_derived_transformation_matrices()
-    return wall_cs
+    display_cs.use_derived_transformation_matrices()
+    return display_cs
 
 
-def test_non_d65_wall_white_uses_cat02() -> None:
+def test_non_d65_display_white_uses_cat02() -> None:
     cs = create_display_colorspace_from_characterization(
-        make_characterization("GAMMA", white_point=NON_D65_WALL_WHITE)
+        make_characterization("GAMMA", white_point=NON_D65_DISPLAY_WHITE)
     )
     group = cs.getTransform(OCIO.COLORSPACE_DIR_FROM_REFERENCE)
     matrix_transform = group[0]
@@ -130,10 +131,10 @@ def test_non_d65_wall_white_uses_cat02() -> None:
 
     cat = colour.adaptation.matrix_chromatic_adaptation_VonKries(
         colour.xy_to_XYZ(np.array(D65_WHITE_XY)),
-        colour.xy_to_XYZ(np.array(NON_D65_WALL_WHITE)),
+        colour.xy_to_XYZ(np.array(NON_D65_DISPLAY_WHITE)),
         transform="CAT02",
     )
-    expected = non_d65_wall_space().matrix_XYZ_to_RGB @ cat
+    expected = non_d65_display_space().matrix_XYZ_to_RGB @ cat
 
     assert np.allclose(emitted[:3, :3], expected, atol=1e-6)
     assert np.allclose(emitted[3], [0.0, 0.0, 0.0, 1.0])
@@ -143,25 +144,25 @@ def test_non_d65_wall_white_uses_cat02() -> None:
 def test_absolute_policy_matrix_has_no_cat() -> None:
     matrix = create_display_xyz_to_native_matrix(
         make_characterization(
-            "GAMMA", white_point=NON_D65_WALL_WHITE, white_point_policy="absolute"
+            "GAMMA", white_point=NON_D65_DISPLAY_WHITE, white_point_policy="absolute"
         )
     )
-    expected = non_d65_wall_space().matrix_XYZ_to_RGB
+    expected = non_d65_display_space().matrix_XYZ_to_RGB
     assert np.allclose(matrix[:3, :3], expected, atol=1e-6)
 
 
 def test_absolute_policy_reproduces_d65_chromaticity() -> None:
     matrix = create_display_xyz_to_native_matrix(
         make_characterization(
-            "GAMMA", white_point=NON_D65_WALL_WHITE, white_point_policy="absolute"
+            "GAMMA", white_point=NON_D65_DISPLAY_WHITE, white_point_policy="absolute"
         )
     )
     rgb = matrix[:3, :3] @ colour.xy_to_XYZ(np.array(D65_WHITE_XY))
-    # No adaptation: D65 white lands off the wall's neutral axis.
+    # No adaptation: D65 white lands off the LED display's neutral axis.
     assert not np.allclose(rgb, [rgb[0]] * 3, atol=1e-4)
-    # Colorimetrically exact: back through the wall's RGB→XYZ, the
+    # Colorimetrically exact: back through the LED display's RGB→XYZ, the
     # chromaticity is still D65.
-    xy = colour.XYZ_to_xy(non_d65_wall_space().matrix_RGB_to_XYZ @ rgb)
+    xy = colour.XYZ_to_xy(non_d65_display_space().matrix_RGB_to_XYZ @ rgb)
     assert np.allclose(xy, D65_WHITE_XY, atol=1e-6)
 
 
@@ -287,11 +288,13 @@ def test_fractional_measured_peak_parameterizes_the_fixed_functions(
     the nearest nit while the radiometric anchor keeps the measured
     value exactly (regression: color-wrangler walking-skeleton round
     trip failed on peak 601.886)."""
-    from ocio_display_gen._core import _measured_wall_gamut
+    from ocio_display_gen._core import _measured_display_gamut
 
     char = make_characterization()
     char.peak_luminance = 601.886
-    peak, _red, _green, _blue, _white = _measured_wall_gamut(char, char.peak_luminance)
+    peak, _red, _green, _blue, _white = _measured_display_gamut(
+        char, char.peak_luminance
+    )
     assert peak == 602.0
     assert char.peak_luminance == 601.886
     # The full registration path parameterizes the fixed functions with

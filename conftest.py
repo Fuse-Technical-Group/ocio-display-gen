@@ -1,5 +1,5 @@
-"""Shared test fixtures: sample-wall values from the shipped sample inputs
-(show_manifest.yaml + its promoted measurements artifact)."""
+"""Shared test fixtures: sample LED display values from the shipped sample
+inputs (show_manifest.yaml + its promoted measurements artifact)."""
 
 from pathlib import Path
 from typing import Any
@@ -31,12 +31,12 @@ def load_sample_inputs() -> tuple[dict[str, Any], dict[str, Any]]:
     return manifest, measurements
 
 
-# The synthetic test wall: tests that build characterizations from
+# The synthetic test LED display: tests that build characterizations from
 # these constants assert values precomputed from them. Independent of
 # the shipped samples on purpose — swapping the artifact of record
-# must not move this wall.
-WALL_PRIMARIES = np.array([[0.680, 0.320], [0.265, 0.690], [0.150, 0.060]])
-WALL_WHITEPOINT = (0.3127, 0.3290)
+# must not move this display.
+DISPLAY_PRIMARIES = np.array([[0.680, 0.320], [0.265, 0.690], [0.150, 0.060]])
+DISPLAY_WHITEPOINT = (0.3127, 0.3290)
 PEAK_LUMINANCE = 1000.0
 GAMMA = 2.4
 
@@ -53,17 +53,17 @@ SAMPLE_GAMMA = _manifest["signal_contract"]["eotf"]["gamma_value"]
 
 def make_characterization(
     eotf_type: str = "GAMMA",
-    white_point: tuple[float, float] = WALL_WHITEPOINT,
+    white_point: tuple[float, float] = DISPLAY_WHITEPOINT,
     white_point_policy: str = "adapted",
     intensity: str | None = None,
     processing_disabled: bool | None = None,
 ) -> DisplayCharacterization:
-    """Characterization with the sample-yaml wall measurements."""
-    char = DisplayCharacterization("Test Wall")
+    """Characterization with the sample-yaml LED display measurements."""
+    char = DisplayCharacterization("Test Display")
     char.primaries = {
-        "red": tuple(WALL_PRIMARIES[0]),
-        "green": tuple(WALL_PRIMARIES[1]),
-        "blue": tuple(WALL_PRIMARIES[2]),
+        "red": tuple(DISPLAY_PRIMARIES[0]),
+        "green": tuple(DISPLAY_PRIMARIES[1]),
+        "blue": tuple(DISPLAY_PRIMARIES[2]),
     }
     char.white_point = white_point
     char.black_level = 0.005
@@ -81,7 +81,7 @@ def build_reloaded_config(
     filename: str,
     **register_kwargs: Any,
 ) -> tuple[OCIO.Config, str]:
-    """Register the wall via the real generation path, serialize, reload."""
+    """Register the LED display via the real generation path, serialize, reload."""
     config = OCIO.Config.CreateFromFile(ACES2_STUDIO_CONFIG_URI)
     char = make_characterization()
     cs = create_display_colorspace_from_characterization(char)

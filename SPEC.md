@@ -6,8 +6,8 @@ Component spec for the **generate layer** of
 LED surfaces. The system problem, four-layer architecture, artifact
 contracts, measurement sessions, and verification policy live in the
 umbrella spec; sections here refine the generate layer only.
-Terminology (including "wall" as shorthand for any LED surface)
-follows the umbrella.
+Terminology follows the umbrella; "LED display" covers an LED surface
+of any form.
 
 ## Problem §spec:problem
 
@@ -15,9 +15,9 @@ follows the umbrella.
 
 Within the color-wrangler system, this component turns a show manifest
 and a promoted measurements artifact into a single self-contained OCIO
-config — the profile and rendering intents for one measured wall — and
-into the predictions file that verification measures against. It needs
-OCIO semantics and no hardware: fully testable without a photon.
+config — the profile and rendering intents for one measured LED display
+— and into the predictions file that verification measures against. It
+needs OCIO semantics and no hardware: fully testable without a photon.
 
 ## Characterization inputs §spec:characterization-model
 
@@ -54,14 +54,16 @@ OCIO's native two-part structure:
   matrix, absolute luminance scaling, and the inverse of the processor's
   EOTF. It contains no creative decisions and is exact within gamut.
 - **View transforms** hold the rendering — how unbounded scene-linear
-  maps into the wall's gamut and luminance range (§spec:view-transform).
-- `addDisplayView` entries expose the wall as a named display with
-  selectable views in any OCIO-aware application.
+  maps into the LED display's gamut and luminance range
+  (§spec:view-transform).
+- `addDisplayView` entries expose the LED display as a named OCIO
+  display with selectable views in any OCIO-aware application.
 
-**Why the split:** it matches OCIO v2 semantics, lets multiple renderings
-target one measured wall (and vice versa), and keeps the measurement
-verifiable independently of taste. The prior single-colorspace approach
-conflated the two and hard-clipped all out-of-range values.
+**Why the split:** it matches OCIO v2 semantics, lets multiple
+renderings target one measured LED display (and vice versa), and keeps
+the measurement verifiable independently of taste. The prior
+single-colorspace approach conflated the two and hard-clipped all
+out-of-range values.
 
 The scene- and display-reference spaces are derived from the base
 config's interchange roles (`aces_interchange`,
@@ -75,30 +77,30 @@ derivation eliminates.)
 *Status: complete*
 
 Rendering intent is a per-view choice made by the operator in the media
-server, not a generation-time decision: the wall is registered with
-multiple views and switching intents never requires regenerating the
-config. Three views exist:
+server, not a generation-time decision: the LED display is registered
+with multiple views and switching intents never requires regenerating
+the config. Three views exist:
 
-**VP Radiometric (default).** Colorimetric within the wall's volume,
-compression only at its edges. Scene-linear maps to absolute light
-through a configurable nits anchor (cd/m² per scene-linear unit,
+**VP Radiometric (default).** Colorimetric within the LED display's
+volume, compression only at its edges. Scene-linear maps to absolute
+light through a configurable nits anchor (cd/m² per scene-linear unit,
 recorded per show). Out-of-gamut chromaticities are compressed at the
-boundary by the ACES 2.0 gamut compressor parameterized with the
-wall's measured primaries and peak — untouched core, hue-preserving
+boundary by the ACES 2.0 gamut compressor parameterized with the LED
+display's measured primaries and peak — untouched core, hue-preserving
 edge. Above-peak luminance follows a selectable recorded policy: hard
-clamp, or a narrow shoulder confined to the top of the range.
-End-to-end system gamma is 1.0: no tone scale, no chroma reshaping, no
-surround compensation, and the encoding leg is transparent by
-construction (§spec:signal-contract, §spec:config-structure).
+clamp, or a narrow shoulder confined to the top of the range. End-to-end
+system gamma is 1.0: no tone scale, no chroma reshaping, no surround
+compensation, and the encoding leg is transparent by construction
+(§spec:signal-contract, §spec:config-structure).
 
-**Why radiometric is the default:** in virtual production the wall is
-a light source being photographed. The camera shall see the radiometry
-the scene data specifies; photographic rendering belongs in the show's
-grade, not in the wall.
+**Why radiometric is the default:** in virtual production the LED
+display is a light source being photographed. The camera shall see the
+radiometry the scene data specifies; photographic rendering belongs in
+the show's grade, not in the LED display.
 
 **ACES 2.0.** The full ACES 2.0 output transform, parameterized by
 measured peak luminance and native primaries as the limiting gamut,
-for contexts where the wall shows finished pictures (IMAG, brand
+for contexts where the LED display shows finished pictures (IMAG, brand
 content). **Why it is not the VP default:** its tone scale applies
 contrast through the whole range (~1.55 log-log slope at mid-gray;
 0.18 → 10 nits at 100 nit peak) and its chroma compression reshapes
@@ -116,18 +118,19 @@ display colorspace keeps the measured peak, so it stays exact.
 A ceiling above the measured peak, at or below zero, or not finite fails
 generation.
 
-*Why a ceiling apart from the peak*: the measured peak is what the wall
-can emit, and the ceiling is what the show lets it emit. A camera
-photographing the wall records nothing above its own clip point, so a
-ceiling at that point places the roll-off where the camera clips. Panels
-also perform worst near full drive, in color shift, uniformity, and power
-and thermal limits. *Why the peak is the default*: a lower default
-withholds wall capability from every rendering. Brightness changes
-belong ahead of the view in scene-linear, where raising them compresses
-more of the range into the same ceiling. *Rejected*: a ceiling below the
-peak held in reserve for a display-side gain after the tone curve. It
-spends capability at every setting to preserve a highlight shape that
-clips anyway once the gain exceeds the reserve.
+*Why a ceiling apart from the peak*: the measured peak is what the LED
+display can emit, and the ceiling is what the show lets it emit. A
+camera photographing the LED display records nothing above its own clip
+point, so a ceiling at that point places the roll-off where the camera
+clips. Panels also perform worst near full drive, in color shift,
+uniformity, and power and thermal limits. *Why the peak is the default*:
+a lower default withholds LED display capability from every rendering.
+Brightness changes belong ahead of the view in scene-linear, where
+raising them compresses more of the range into the same ceiling.
+*Rejected*: a ceiling below the peak held in reserve for a display-side
+gain after the tone curve. It spends capability at every setting to
+preserve a highlight shape that clips anyway once the gain exceeds the
+reserve.
 
 **Colorimetric (no rendering).** Bare display colorspace with hard
 clip, for measurement and verification work.
@@ -179,12 +182,13 @@ live state against it.
 
 *Status: complete*
 
-When the wall's calibrated white differs from the content white (D65),
-the config applies one of two explicit policies, selected in the show
-manifest and recorded in the output:
+When the LED display's calibrated white differs from the content white
+(D65), the config applies one of two explicit policies, selected in the
+show manifest and recorded in the output:
 
 - **adapted** (default): chromatic adaptation maps content white to the
-  wall's native white. Preserves full brightness; standard practice.
+  LED display's native white. Preserves full brightness; standard
+  practice.
 - **absolute**: reproduces chromaticity exactly within gamut, at the
   cost of peak brightness and possible single-channel clipping.
 
@@ -200,7 +204,7 @@ This component's share of the verification loop is prediction. Every
 generation writes, beside the config, a predictions artifact and the
 probe patch imagery it describes: for each patch, the scene-linear
 content that produces it, the code values the config emits, and the CIE
-XYZ the wall is predicted to emit in cd/m². Sessions measure the
+XYZ the LED display is predicted to emit in cd/m². Sessions measure the
 patches; OLE-Toolset judges the residuals against the umbrella's
 thresholds (ΔE2000 ≤ 2 avg / ≤ 5 max, unity exponent). Analysis and
 reporting stay out of this component (§spec:non-goals) — a generator
@@ -208,14 +212,14 @@ that graded its own output would be marking its own homework.
 
 Predictions come from the generated config's own transforms. Each patch
 runs forward twice — scene reference → (display, view) for the code
-values, display colorspace → display reference for the colorimetry
-those code values produce — and the drive-space patch is inverted back
-to the content that produces it through the config's display-reference
-→ scene-reference leg and the same drive-space matrix the rendering
-uses. **Why not a second implementation:** an independent prediction
-path would drift from the config the runtime executes, and a
-disagreement between them would be indistinguishable from a wall fault;
-it would also have to assume a scene reference the config derives
+values, display colorspace → display reference for the colorimetry those
+code values produce — and the drive-space patch is inverted back to the
+content that produces it through the config's display-reference →
+scene-reference leg and the same drive-space matrix the rendering uses.
+**Why not a second implementation:** an independent prediction path
+would drift from the config the runtime executes, and a disagreement
+between them would be indistinguishable from an LED display fault; it
+would also have to assume a scene reference the config derives
 (§spec:config-structure). Tests hold the arrangement honest by
 reproducing the predictions with colour-science.
 
@@ -226,8 +230,8 @@ only against its own tone scale.
 
 The probe set is fixed and documented rather than configurable — the
 artifact is a contract between three tools, and per-show patch lists
-would make sessions incomparable. Patches are stated as fractions of
-the wall's full linear drive, where a probe set is meaningful: the
+would make sessions incomparable. Patches are stated as fractions of the
+LED display's full linear drive, where a probe set is meaningful: the
 neutral ramp carries the radiometric claim and is spaced to sample the
 bottom of the range, chromatic axes at full drive sit on the measured
 gamut boundary and exercise the view's compressor, and half-drive and
@@ -240,7 +244,7 @@ precision the file states, so the in-memory prediction and the file are
 the same numbers. `--check-predictions` reports what a predictions file
 describes and refuses when the config it names is no longer the config
 on disk — measuring against predictions for a different config compares
-the wall to something it is not running.
+the LED display to something it is not running.
 
 Probe imagery is two solid-color images per patch, sharing the patch
 id as stem in the probe directory beside the config:
@@ -254,13 +258,13 @@ id as stem in the probe directory beside the config:
   colorspace tag, gamma chunk, or encoder default able to reinterpret
   it. Predictions are computed from the quantized code value, so
   image and prediction agree exactly.
-- A float32 **EXR** in the config's scene reference space, holding
-  the nearest float32 to the scene-linear triple the predictions file
+- A float32 **EXR** in the config's scene reference space, holding the
+  nearest float32 to the scene-linear triple the predictions file
   records for the patch — two views of one computation. This is the
   renderer-path stimulus: the SDI loop drives predicted code values
-  directly, proving the config math and the wall plus link, but never
-  the deployed renderer's application of the config. Displaying the
-  EXR through the config's default (display, view) closes that gap —
+  directly, proving the config math and the LED display plus link, but
+  never the deployed renderer's application of the config. Displaying
+  the EXR through the config's default (display, view) closes that gap —
   the renderer's output is judged against the same predictions. The
   input space is load-bearing: the file has to be interpreted as the
   config's scene reference, and a renderer that assumes another space
@@ -307,8 +311,8 @@ serialized control characters or Unicode line separators.
 
 *Status: complete*
 
-Umbrella non-goals apply. Additionally out of scope for this
-component: instrument and signal I/O of any kind (sessions own
-hardware), report rendering (OLE-Toolset owns validation reports), and multi-wall
-config merging (OCIO 2.5 config-merge is preview-status; revisit when
-stable).
+Umbrella non-goals apply. Additionally out of scope for this component:
+instrument and signal I/O of any kind (sessions own hardware), report
+rendering (OLE-Toolset owns validation reports), and merging configs for
+several LED displays (OCIO 2.5 config-merge is preview-status; revisit
+when stable).

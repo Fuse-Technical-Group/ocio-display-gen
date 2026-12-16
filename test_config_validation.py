@@ -9,6 +9,8 @@ import pytest
 import yaml  # type: ignore[import]
 
 from conftest import (
+    DISPLAY_PRIMARIES,
+    DISPLAY_WHITEPOINT,
     GAMMA,
     PEAK_LUMINANCE,
     SAMPLE_ARTIFACT_NAME,
@@ -17,8 +19,6 @@ from conftest import (
     SAMPLE_INTENSITY,
     SAMPLE_MANIFEST_PATH,
     SAMPLE_PEAK_LUMINANCE,
-    WALL_PRIMARIES,
-    WALL_WHITEPOINT,
 )
 from ocio_display_gen._core import (
     create_characterization,
@@ -64,18 +64,18 @@ def make_manifest_dict(strict_mode: bool = False) -> dict[str, Any]:
 
 
 def make_measurements_dict(black_level: float = 0.005) -> dict[str, Any]:
-    """Measurements dict with the sample-artifact wall measurements."""
+    """Measurements dict with the sample-artifact LED display measurements."""
     return {
         "measurement_date": "2024-01-15",
         "instrument": {"model": "X-Rite i1 Pro 2", "firmware": "unknown"},
         "colorimetry": {
             "primaries": {
                 # plain floats: numpy scalars are not YAML-serializable
-                "red": [float(v) for v in WALL_PRIMARIES[0]],
-                "green": [float(v) for v in WALL_PRIMARIES[1]],
-                "blue": [float(v) for v in WALL_PRIMARIES[2]],
+                "red": [float(v) for v in DISPLAY_PRIMARIES[0]],
+                "green": [float(v) for v in DISPLAY_PRIMARIES[1]],
+                "blue": [float(v) for v in DISPLAY_PRIMARIES[2]],
             },
-            "white_point": list(WALL_WHITEPOINT),
+            "white_point": list(DISPLAY_WHITEPOINT),
         },
         "luminance": {
             "black_level": black_level,
@@ -143,12 +143,12 @@ def test_invalid_overflow_policy_fails_strict() -> None:
 # missing pointer, missing keys, or an unreadable artifact fail loud.
 
 
-def test_shipped_samples_characterization_matches_sample_wall() -> None:
+def test_shipped_samples_characterization_matches_sample_display() -> None:
     manifest, measurements, _ = load_inputs(str(SAMPLE_MANIFEST_PATH))
     char = create_characterization(manifest, measurements)
     assert char.name == "ROE Black Pearl 2 (NS) (2018) + Brompton S8 (3.5.2)"
     # Expected values derive from the loaded artifact itself: this test
-    # pins the loader's field mapping, not the wall's numbers.
+    # pins the loader's field mapping, not the LED display's numbers.
     primaries = measurements["colorimetry"]["primaries"]
     assert char.primaries == {
         channel: tuple(primaries[channel]) for channel in ("red", "green", "blue")

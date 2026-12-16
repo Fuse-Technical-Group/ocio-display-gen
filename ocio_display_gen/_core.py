@@ -78,14 +78,14 @@ def validate_display_reference(display_reference: str) -> None:
 # for measurement and verification work (§spec:view-transform).
 COLORIMETRIC_VIEW = "Colorimetric"
 
-# The default view (§spec:view-transform): colorimetric within the
-# wall's volume, ACES 2.0 gamut compression at its boundary, unity
+# The default view (§spec:view-transform): colorimetric within the LED
+# display's volume, ACES 2.0 gamut compression at its boundary, unity
 # system gamma through a configurable nits anchor.
 VP_RADIOMETRIC_VIEW = "VP Radiometric"
 
 # The finished-content view (§spec:view-transform): the full ACES 2.0
-# output transform, limited to the wall's measured gamut and peak —
-# photographic by design, for IMAG and brand content, not VP plates.
+# output transform, limited to the LED display's measured gamut and
+# peak — photographic by design, for IMAG and brand content, not VP plates.
 ACES2_VIEW = "ACES 2.0"
 
 # OCIO's display-reference luminance anchor: linear 1.0 = 100 cd/m².
@@ -115,10 +115,11 @@ MIN_ACES2_PROFILE = (2, 4)
 ACES2_BASE_CONFIG_URI = "ocio://studio-config-v4.0.0_aces-v2.0_ocio-v2.5"
 
 # White point policies (§spec:white-point):
-# "adapted": chromatic adaptation maps content white (D65) to the wall's
-# native white — preserves full brightness. "absolute": no adaptation —
-# colorimetrically exact within gamut, at the cost of peak brightness and
-# possible single-channel clipping when wall white differs from D65.
+# "adapted": chromatic adaptation maps content white (D65) to the LED
+# display's native white — preserves full brightness. "absolute": no
+# adaptation — colorimetrically exact within gamut, at the cost of peak
+# brightness and possible single-channel clipping when the display white
+# differs from D65.
 WHITE_POINT_POLICIES = ("adapted", "absolute")
 
 
@@ -182,7 +183,7 @@ def resolve_highlight_ceiling(
     return ceiling
 
 
-def _measured_wall_gamut(
+def _measured_display_gamut(
     characterization: DisplayCharacterization,
     highlight_ceiling: float,
 ) -> Tuple[
@@ -274,12 +275,13 @@ def create_display_xyz_to_native_matrix(
 ) -> npt.NDArray[np.float64]:
     """
     Build the 4x4 matrix from display-reference CIE XYZ (D65-adapted) to
-    the wall's native RGB, per the characterization's white point policy
-    (§spec:white-point).
+    the LED display's native RGB, per the characterization's white point
+    policy (§spec:white-point).
 
     Policy "adapted": composes a Von Kries chromatic adaptation
-    (display-reference D65 → measured wall white) with the wall's derived
-    XYZ→RGB matrix, so native RGB (1, 1, 1) is the wall's measured white.
+    (display-reference D65 → measured display white) with the display's
+    derived XYZ→RGB matrix, so native RGB (1, 1, 1) is the display's
+    measured white.
     Policy "absolute": the derived XYZ→RGB matrix alone — no adaptation,
     chromaticity is exact within gamut.
 
@@ -313,12 +315,12 @@ def create_display_xyz_to_native_matrix(
     )
     white_xy = np.asarray(characterization.white_point, dtype=np.float64)
 
-    wall_space = colour.RGB_Colourspace(
-        characterization.name, primaries, white_xy, "Wall White"
+    display_space = colour.RGB_Colourspace(
+        characterization.name, primaries, white_xy, "Display White"
     )
-    wall_space.use_derived_transformation_matrices()
+    display_space.use_derived_transformation_matrices()
 
-    matrix_3x3 = wall_space.matrix_XYZ_to_RGB
+    matrix_3x3 = display_space.matrix_XYZ_to_RGB
     if white_point_policy == "adapted":
         cat_matrix = colour.adaptation.matrix_chromatic_adaptation_VonKries(
             colour.xy_to_XYZ(np.array(D65_WHITE_XY)),
@@ -337,20 +339,20 @@ def create_display_colorspace_from_characterization(
     chromatic_adaptation_transform: str = "CAT02",
 ) -> OCIO.ColorSpace:
     """
-    Create the wall's OCIO display colorspace from measured data.
+    Create the LED display's OCIO display colorspace from measured data.
 
     The colorspace is display-referred: its from_display_reference
-    transform maps CIE XYZ (D65-adapted, 1.0 = 100 cd/m²) to the wall's
-    encoded native RGB. Pipeline: XYZ→native matrix (white point policy
-    applied), absolute luminance scale, hard clip, inverse processor
-    EOTF. It holds only measured colorimetry — exact within gamut,
+    transform maps CIE XYZ (D65-adapted, 1.0 = 100 cd/m²) to the LED
+    display's encoded native RGB. Pipeline: XYZ→native matrix (white
+    point policy applied), absolute luminance scale, hard clip, inverse
+    processor EOTF. It holds only measured colorimetry — exact within gamut,
     hard-clipped outside. The chosen policy is recorded in the
     colorspace description.
 
     Args:
         characterization: Measured display data, white point policy, and
             processor state
-        chromatic_adaptation_transform: CAT for D65 → wall white
+        chromatic_adaptation_transform: CAT for D65 → display white
             adaptation (adapted policy only)
 
     Raises:
@@ -374,7 +376,7 @@ def create_display_colorspace_from_characterization(
     if white_point_policy == "absolute":
         policy_note = "absolute (no chromatic adaptation)"
     else:
-        policy_note = f"adapted ({chromatic_adaptation_transform}, D65 → wall white)"
+        policy_note = f"adapted ({chromatic_adaptation_transform}, D65 → display white)"
 
     # Signal contract (§spec:signal-contract): record the processor state
     # the config is valid for, so operators can restore and audit it.
@@ -417,9 +419,9 @@ def create_display_colorspace_from_characterization(
     group = OCIO.GroupTransform()
 
     # Stage 1: XYZ (D65-adapted) → native RGB, per white point policy.
-    # Adapted: native (1,1,1) = wall white at 100 cd/m² (Y = 1.0).
-    # Absolute: no adaptation; D65 content white lands off the wall's
-    # neutral axis and may single-channel clip at stage 3.
+    # Adapted: native (1,1,1) = display white at 100 cd/m² (Y = 1.0).
+    # Absolute: no adaptation; D65 content white lands off the LED
+    # display's neutral axis and may single-channel clip at stage 3.
     matrix_4x4 = create_display_xyz_to_native_matrix(
         characterization, chromatic_adaptation_transform
     )
@@ -434,7 +436,8 @@ def create_display_colorspace_from_characterization(
     else:
         # PQ is absolute (encodes nits directly): omit the luminance
         # scale and clip at the measured peak instead, so the encoding
-        # stays exact and out-of-range values clip at the wall's peak.
+        # stays exact and out-of-range values clip at the LED display's
+        # peak.
         clip_max = peak / REFERENCE_LUMINANCE
 
     # Stage 3: hard clip. The display colorspace is exact within gamut
@@ -491,8 +494,8 @@ def _drive_space_matrix(
     characterization: DisplayCharacterization,
     chromatic_adaptation_transform: str,
 ) -> npt.NDArray[np.float64]:
-    """Display-reference XYZ → wall drive space, where 1.0 is full
-    drive.
+    """Display-reference XYZ → the LED display's drive space, where 1.0
+    is full drive.
 
     The VP Radiometric view and the probe predictor's inverse are the
     same matrix by construction: predictions describe the rendering the
@@ -522,10 +525,10 @@ def create_vp_radiometric_view_transform(
     Scene-referred: maps scene reference (ACES2065-1) to display
     reference (CIE-XYZ-D65). Pipeline: nits anchor scale (scene-linear
     1.0 → anchor cd/m²), ACES 2.0 gamut compression in JMh at the
-    wall-gamut boundary (untouched core, hue-preserving edge), AP0 →
-    display-reference matrix, then the above-ceiling overflow policy
-    applied per channel in the wall's drive space via the same policy
-    matrix the display colorspace uses. End-to-end system gamma is 1.0.
+    LED display's gamut boundary (untouched core, hue-preserving edge),
+    AP0 → display-reference matrix, then the above-ceiling overflow
+    policy applied per channel in the display's drive space via the same
+    policy matrix the display colorspace uses. End-to-end system gamma is 1.0.
     The anchor, policy, and compressor parameterization are recorded in
     the description (§spec:signal-contract).
 
@@ -558,7 +561,7 @@ def create_vp_radiometric_view_transform(
             f"Nits anchor must be a positive finite value in cd/m², got {nits_anchor}"
         )
     ceiling = resolve_highlight_ceiling(characterization, highlight_ceiling)
-    peak, red, green, blue, white_point = _measured_wall_gamut(
+    peak, red, green, blue, white_point = _measured_display_gamut(
         characterization, ceiling
     )
 
@@ -574,7 +577,7 @@ def create_vp_radiometric_view_transform(
     vt.setName(VP_RADIOMETRIC_VIEW)
     vt.setDescription(
         f"VP Radiometric rendering for {characterization.name}: "
-        f"colorimetric within the wall's volume, ACES 2.0 gamut "
+        f"colorimetric within the LED display's volume, ACES 2.0 gamut "
         f"compression at its boundary. "
         f"Nits anchor: scene-linear 1.0 = {nits_anchor} cd/m² "
         f"(unity system gamma). "
@@ -592,7 +595,7 @@ def create_vp_radiometric_view_transform(
     group.appendTransform(_matrix_transform(anchor_matrix))
 
     # Stage 2: ACES 2.0 gamut compression sandwich in JMh, limited to
-    # the wall's measured gamut and peak. Interior colors untouched;
+    # the LED display's measured gamut and peak. Interior colors untouched;
     # compression confined to a smoothing zone at the boundary.
     to_jmh = OCIO.FixedFunctionTransform(
         OCIO.FIXED_FUNCTION_ACES_RGB_TO_JMH_20, params=AP0_CHROMATICITIES
@@ -612,9 +615,9 @@ def create_vp_radiometric_view_transform(
     # Stage 3: AP0 → display reference (CIE-XYZ-D65).
     group.appendTransform(OCIO.BuiltinTransform(AP0_TO_XYZ_D65_BUILTIN))
 
-    # Stage 4: into drive space — wall native RGB where 1.0 = full
-    # drive. Reuses the display colorspace's exact policy matrix so the
-    # view and colorspace compose transparently.
+    # Stage 4: into drive space — the LED display's native RGB, where
+    # 1.0 = full drive. Reuses the display colorspace's exact policy
+    # matrix so the view and colorspace compose transparently.
     drive = _drive_space_matrix(characterization, chromatic_adaptation_transform)
     group.appendTransform(_matrix_transform(drive))
 
@@ -654,7 +657,7 @@ def create_aces2_view_transform(
 
     Scene-referred: maps scene reference (ACES2065-1) to display
     reference (CIE-XYZ-D65) through the full ACES 2.0 output transform
-    parameterized by the wall's measured peak luminance and native
+    parameterized by the LED display's measured peak luminance and native
     primaries/white as the limiting gamut. For finished-content
     contexts (IMAG, brand content): its tone scale and chroma
     compression are photographic by design, radiometric nowhere.
@@ -682,7 +685,7 @@ def create_aces2_view_transform(
             `resolve_highlight_ceiling` refuses.
     """
     ceiling = resolve_highlight_ceiling(characterization, highlight_ceiling)
-    peak, red, green, blue, white_point = _measured_wall_gamut(
+    peak, red, green, blue, white_point = _measured_display_gamut(
         characterization, ceiling
     )
 
@@ -691,7 +694,7 @@ def create_aces2_view_transform(
     vt.setDescription(
         f"ACES 2.0 output transform for {characterization.name}: "
         f"full tone scale and chroma compression for finished content "
-        f"(IMAG, brand content), limited to the wall's measured gamut "
+        f"(IMAG, brand content), limited to the LED display's measured gamut "
         f"and the highlight ceiling. Parameterization: highlight ceiling "
         f"{ceiling} cd/m² (measured peak {characterization.peak_luminance} "
         f"cd/m², tone scale peak {peak} cd/m²), limiting "
@@ -700,7 +703,7 @@ def create_aces2_view_transform(
 
     group = OCIO.GroupTransform()
 
-    # Stage 1: ACES 2.0 output transform, limited to the wall's
+    # Stage 1: ACES 2.0 output transform, limited to the LED display's
     # measured gamut and the highlight ceiling. Output is display-linear
     # RGB in the limiting primaries, 1.0 = 100 cd/m².
     output_transform = OCIO.FixedFunctionTransform(
@@ -720,7 +723,7 @@ def create_aces2_view_transform(
         limit.setMaxOutValue(ceiling / REFERENCE_LUMINANCE)
         group.appendTransform(limit)
 
-    # Stage 2: wall display-linear RGB → display reference XYZ via the
+    # Stage 2: display-linear RGB → display reference XYZ via the
     # exact inverse of the display colorspace's policy matrix, so the
     # encoding leg cancels exactly (same technique as the VP view's
     # drive-space sandwich, without the 100/peak factor: the output
@@ -747,7 +750,7 @@ def register_display(
     highlight_ceiling: Optional[float] = None,
 ) -> str:
     """
-    Register the wall as a named OCIO display with its views.
+    Register the LED display as a named OCIO display with its views.
 
     Adds the colorspace and the VP Radiometric and ACES 2.0 view
     transforms to the config and registers a display named after the
@@ -761,12 +764,12 @@ def register_display(
 
     Args:
         config: Base OCIO config to extend
-        colorspace: Display-referred wall colorspace
+        colorspace: Display-referred colorspace of the LED display
         characterization: Measured display data parameterizing the VP
             Radiometric view
         nits_anchor: cd/m² emitted for scene-linear 1.0
         overflow_policy: "clamp" or "shoulder" above-ceiling handling
-        chromatic_adaptation_transform: CAT for D65 → wall white
+        chromatic_adaptation_transform: CAT for D65 → display white
             (adapted policy only)
         highlight_ceiling: cd/m² both rendering views limit at; the
             measured peak where None
@@ -1504,7 +1507,7 @@ def validate_measurements_data(
     # Advisory: SDR EOTF usage with high brightness displays, against
     # the artifact's processor-state snapshot (what was read at
     # measurement time). Never fatal, even in strict mode: an
-    # SDR-gamma-only front end driving a bright wall is the reference
+    # SDR-gamma-only front end driving a bright LED display is the reference
     # use case (§req:problem-statement), and §spec:signal-contract
     # prefers gamma 2.4 on SDR-only links. Strict mode escalates
     # measurement-plausibility failures, not encoding preferences.
@@ -1563,10 +1566,10 @@ def validate_inputs(
 
 
 # Verification handoff (§spec:verification): probe patches, their
-# predicted on-wall colorimetry, and the artifact that carries both to
+# predicted colorimetry on the LED display, and the artifact that carries both to
 # color-wrangler sessions and OLE-Toolset. Analysis of measurements
 # against these predictions belongs to OLE-Toolset (§spec:non-goals);
-# this component only states what the wall should do.
+# this component only states what the LED display should do.
 
 # Artifact identity. The trailing version moves when the shape changes,
 # so a consumer can refuse a file it does not understand.
@@ -1590,7 +1593,8 @@ PROBE_CODE_LEVELS = 65535
 # artifact are the same numbers — the artifact is the contract.
 PREDICTIONS_DECIMALS = 9
 
-# The probe set, stated as fractions of the wall's full linear drive.
+# The probe set, stated as fractions of the LED display's full linear
+# drive.
 # Fixed and documented rather than configurable: the predictions file is
 # a contract between three tools, and a per-show patch list would make
 # every session's results incomparable.
@@ -1616,7 +1620,7 @@ DESATURATED_BLEND = 0.5
 
 
 class ProbePatch(NamedTuple):
-    """A probe patch as a fraction of the wall's full linear drive."""
+    """A probe patch as a fraction of the LED display's full linear drive."""
 
     id: str
     drive: Tuple[float, float, float]
@@ -1625,8 +1629,8 @@ class ProbePatch(NamedTuple):
 class PatchPrediction(NamedTuple):
     """One patch's prediction: the scene-linear content that produces
     it, the code values the config emits for that content (quantized to
-    the probe imagery's grid), and the XYZ the wall is predicted to
-    emit, in cd/m²."""
+    the probe imagery's grid), and the XYZ the LED display is predicted
+    to emit, in cd/m²."""
 
     id: str
     scene_linear: Tuple[float, float, float]
@@ -1661,8 +1665,8 @@ def _quantize_code_value(
     """Clamp emitted code values to [0, 1] and land them on the probe
     imagery's grid — the one statement of the quantization rule, shared
     by prediction and its tests. Code values are a signal, not a float:
-    the prediction describes the file the wall is actually driven with
-    (§spec:verification)."""
+    the prediction describes the file that actually drives the LED
+    display (§spec:verification)."""
     return np.round(np.clip(emitted, 0.0, 1.0) * PROBE_CODE_LEVELS) / PROBE_CODE_LEVELS
 
 
@@ -1707,11 +1711,11 @@ def _drive_to_display_reference_matrix(
     characterization: DisplayCharacterization,
     chromatic_adaptation_transform: str,
 ) -> npt.NDArray[np.float64]:
-    """Wall drive fraction → display-reference XYZ: the inverse of the VP
+    """LED display drive fraction → display-reference XYZ: the inverse of the VP
     Radiometric chain's drive-space stage.
 
     Patches are stated in drive space because that is where a probe set
-    is meaningful — full drive is the wall's boundary, half drive its
+    is meaningful — full drive is the LED display's boundary, half drive its
     midpoint — and the content that produces them follows from the
     anchor and the measured primaries. Boundary patches whose content
     the compressor then moves are predicted from the config itself, not
@@ -1746,11 +1750,11 @@ def predict_probe_patches(
     chromatic_adaptation_transform: str,
 ) -> Tuple[PatchPrediction, ...]:
     """
-    Predict on-wall colorimetry for the probe set through the generated
+    Predict the LED display's colorimetry for the probe set through the generated
     config (§spec:verification).
 
     Each patch runs forward through the config twice: scene reference →
-    (display, view) gives the code values the wall receives, and the
+    (display, view) gives the code values the LED display receives, and the
     display colorspace → display reference gives the XYZ those code
     values produce. Inverting a drive-space patch back to the content
     that produces it takes the config's own display-reference → scene-
@@ -1843,9 +1847,9 @@ PREDICTIONS_HEADER = (
     "# probe patch: the scene-linear content that produces it (identical\n"
     "# to the patch's EXR probe image), the code values the config emits\n"
     "# for that content (identical to its PNG probe image), and the CIE\n"
-    "# XYZ the wall is predicted to emit, in cd/m². Bound to its config\n"
-    "# by sha256 — never hand-edited, never separated from the config it\n"
-    "# names.\n"
+    "# XYZ the LED display is predicted to emit, in cd/m². Bound to its\n"
+    "# config by sha256 — never hand-edited, never separated from the\n"
+    "# config it names.\n"
 )
 
 
@@ -2049,7 +2053,7 @@ def _png_chunk(kind: bytes, payload: bytes) -> bytes:
 def probe_patch_png(prediction: PatchPrediction) -> bytes:
     """
     A solid-color 16-bit PNG for one probe patch — the image a session
-    puts on the wall.
+    puts on the LED display.
 
     Written against the format with stdlib zlib rather than through an
     image library: the stored pixel is exactly the code value the
@@ -2245,7 +2249,7 @@ def check_predictions(path: str) -> None:
             f"Config '{predictions.config_file}' does not match these "
             f"predictions: recorded sha256 {predictions.config_sha256}, "
             f"actual sha256 {actual}. The predictions describe a different "
-            f"config — measuring against them would compare the wall to a "
+            f"config — measuring against them would compare the LED display to a "
             f"config it is not running (§spec:verification)"
         )
     print(f"   ✓ '{predictions.config_file}' matches the recorded hash")
@@ -2315,7 +2319,7 @@ def _check_probe_exr_bindings(path: str, predictions: Predictions) -> None:
                 f"Probe EXR '{exr_name}' names config sha256 {recorded}, but "
                 f"these predictions record {predictions.config_sha256}: the "
                 f"imagery is from a different generation — displaying it "
-                f"would measure the wall against a config it is not running "
+                f"would measure the LED display against a config it is not running "
                 f"(§spec:verification)"
             )
     print(f"   ✓ {len(exr_names)} probe EXRs name the recorded config hash")
