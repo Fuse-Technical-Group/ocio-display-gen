@@ -1,0 +1,15 @@
+# A seamless display built from cabinets is a tiled display. "Wall" names
+# one shape of display, and "video wall" and "monitor wall" name a shape
+# too, so each is swapped for the display it means. Vale can't tell when
+# "LED display" should be plain "display", so review catches that.
+extends: substitution
+message: "Use '%s' instead of '%s'."
+level: error
+ignorecase: true
+swap:
+  'LED[- ]walls': tiled displays
+  'LED[- ]wall': tiled display
+  'video[- ]walls': tiled displays
+  'video[- ]wall': tiled display
+  'monitor[- ]walls': diagnostics displays
+  'monitor[- ]wall': diagnostics displays
