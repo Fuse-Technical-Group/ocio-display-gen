@@ -1,3 +1,10 @@
+## [0.8.1](https://github.com/Fuse-Technical-Group/ocio-display-gen/compare/v0.8.0...v0.8.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* call the target an LED display, not a wall ([#59](https://github.com/Fuse-Technical-Group/ocio-display-gen/issues/59)) ([1709892](https://github.com/Fuse-Technical-Group/ocio-display-gen/commit/17098921d5895f2cabb816cfca020db1dced9a9c))
+
 # [0.8.0](https://github.com/Fuse-Technical-Group/ocio-display-gen/compare/v0.7.0...v0.8.0) (2026-12-14)
 
 
