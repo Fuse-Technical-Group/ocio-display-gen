@@ -24,3 +24,6 @@ wheels/
 .serena
 .claude
 .symphonize-progress.local.md
+
+# Installed by `vale sync` from the Packages pin in .vale.ini.
+styles/Google/
