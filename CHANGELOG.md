@@ -1,3 +1,10 @@
+## [0.8.2](https://github.com/Fuse-Technical-Group/ocio-display-gen/compare/v0.8.1...v0.8.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* describe the target as any display, not only an LED display ([#61](https://github.com/Fuse-Technical-Group/ocio-display-gen/issues/61)) ([d7c9cf2](https://github.com/Fuse-Technical-Group/ocio-display-gen/commit/d7c9cf2e86f7f946c9d9c4414ee6c9380cd42411))
+
 ## [0.8.1](https://github.com/Fuse-Technical-Group/ocio-display-gen/compare/v0.8.0...v0.8.1) (2026-12-16)
 
 
