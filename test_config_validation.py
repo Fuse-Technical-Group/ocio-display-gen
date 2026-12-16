@@ -64,7 +64,7 @@ def make_manifest_dict(strict_mode: bool = False) -> dict[str, Any]:
 
 
 def make_measurements_dict(black_level: float = 0.005) -> dict[str, Any]:
-    """Measurements dict with the sample-artifact LED display measurements."""
+    """Measurements dict with the sample-artifact display measurements."""
     return {
         "measurement_date": "2024-01-15",
         "instrument": {"model": "X-Rite i1 Pro 2", "firmware": "unknown"},
@@ -148,7 +148,7 @@ def test_shipped_samples_characterization_matches_sample_display() -> None:
     char = create_characterization(manifest, measurements)
     assert char.name == "ROE Black Pearl 2 (NS) (2018) + Brompton S8 (3.5.2)"
     # Expected values derive from the loaded artifact itself: this test
-    # pins the loader's field mapping, not the LED display's numbers.
+    # pins the loader's field mapping, not the display's numbers.
     primaries = measurements["colorimetry"]["primaries"]
     assert char.primaries == {
         channel: tuple(primaries[channel]) for channel in ("red", "green", "blue")

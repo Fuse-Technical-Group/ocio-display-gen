@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for the verification handoff (§spec:verification): the probe
-patch set, the XYZ predicted on the LED display, the predictions artifact's round-trip
+patch set, the XYZ predicted on the display, the predictions artifact's round-trip
 and config binding, and the probe imagery the session displays.
 
 The ΔE2000 and unity-exponent analysis lives here rather than in the
@@ -82,7 +82,7 @@ def generate_sample_config(path: Path) -> Tuple[str, DisplayCharacterization]:
 
 @pytest.fixture(scope="module")
 def generated(tmp_path_factory: pytest.TempPathFactory) -> Tuple[Path, Any]:
-    """The sample LED display's config generated to disk, plus its predictions."""
+    """The sample display's config generated to disk, plus its predictions."""
     path = tmp_path_factory.mktemp("predictions") / "display.ocio"
     display, char = generate_sample_config(path)
     config = OCIO.Config.CreateFromFile(str(path))
@@ -116,7 +116,7 @@ def test_probe_patch_set_spans_black_to_full_neutral() -> None:
     drives = {patch.id: patch.drive for patch in PROBE_PATCHES}
     assert drives["neutral_000"] == (0.0, 0.0, 0.0)
     assert drives["neutral_100"] == (1.0, 1.0, 1.0)
-    # Six chromatic axes at full drive probe the LED display's gamut boundary.
+    # Six chromatic axes at full drive probe the display's gamut boundary.
     for axis in ("red", "green", "blue", "cyan", "magenta", "yellow"):
         assert f"{axis}_100" in drives
 
@@ -129,7 +129,7 @@ def test_probe_patch_set_spans_black_to_full_neutral() -> None:
 def display_native_to_xyz_matrix(
     char: DisplayCharacterization,
 ) -> npt.NDArray[np.float64]:
-    """LED display native RGB → CIE XYZ (D65-adapted), built independently
+    """Display native RGB → CIE XYZ (D65-adapted), built independently
     of the generator: derived primaries matrix, then display white → D65."""
     space = colour.RGB_Colourspace(
         char.name,
@@ -164,7 +164,7 @@ def ap0_to_xyz_d65_matrix() -> npt.NDArray[np.float64]:
 def test_predicted_xyz_matches_colour_science_display_model(
     generated: Tuple[Path, Any],
 ) -> None:
-    """Every prediction states: drive the LED display with these code values and
+    """Every prediction states: drive the display with these code values and
     it emits this XYZ. Reproduce that claim with colour-science."""
     _, predictions = generated
     manifest, measurements = load_sample_inputs()
@@ -416,7 +416,7 @@ def test_handoff_artifacts_are_byte_deterministic(tmp_path: Path) -> None:
 def write_synthetic_measurements(
     path: Path, patches: Tuple[PatchPrediction, ...]
 ) -> Path:
-    """A session's measurement file for a perfect LED display: measured XYZ
+    """A session's measurement file for a perfect display: measured XYZ
     equal to the prediction."""
     path.write_text(
         yaml.safe_dump({p.id: [float(v) for v in p.xyz] for p in patches}),
@@ -452,7 +452,7 @@ def unity_exponent(
     predictions: Tuple[PatchPrediction, ...], measured: Dict[str, List[float]]
 ) -> float:
     """Log-log slope of measured against predicted neutral luminance —
-    1.0 when the LED display tracks the prediction with no residual gamma."""
+    1.0 when the display tracks the prediction with no residual gamma."""
     return log_log_slope(
         [(p.xyz[1], measured[p.id][1]) for p in measurable_neutrals(predictions)]
     )
@@ -502,7 +502,7 @@ def test_perturbed_ramp_breaks_the_unity_exponent(
         tmp_path / "measured.yaml", predictions.patches
     )
     measured = yaml.safe_load(measurement_file.read_text(encoding="utf-8"))
-    # An LED display running an extra gamma of 1.1 on top of the config.
+    # A display running an extra gamma of 1.1 on top of the config.
     for patch in predictions.patches:
         if patch.id.startswith("neutral_") and patch.xyz[1] > 0.0:
             measured[patch.id] = [

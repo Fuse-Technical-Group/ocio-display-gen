@@ -99,7 +99,7 @@ ocio:
     config_version: "v4.0.0"    # config version (e.g., v4.0.0, v2.1.0)
     aces_version: "v2.0"        # ACES version (e.g., v2.0, v1.3)
     ocio_version: "v2.5"        # OCIO version (e.g., v2.5, v2.3)
-  # White point policy: how content white (D65) maps to the LED display's
+  # White point policy: how content white (D65) maps to the display's
   # native white.
   #   "adapted" (default): chromatic adaptation to display white — full brightness
   #   "absolute": no adaptation — exact chromaticity, costs peak brightness

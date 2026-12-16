@@ -1,4 +1,4 @@
-"""Shared test fixtures: sample LED display values from the shipped sample
+"""Shared test fixtures: sample display values from the shipped sample
 inputs (show_manifest.yaml + its promoted measurements artifact)."""
 
 from pathlib import Path
@@ -31,7 +31,7 @@ def load_sample_inputs() -> tuple[dict[str, Any], dict[str, Any]]:
     return manifest, measurements
 
 
-# The synthetic test LED display: tests that build characterizations from
+# The synthetic test display: tests that build characterizations from
 # these constants assert values precomputed from them. Independent of
 # the shipped samples on purpose — swapping the artifact of record
 # must not move this display.
@@ -58,7 +58,7 @@ def make_characterization(
     intensity: str | None = None,
     processing_disabled: bool | None = None,
 ) -> DisplayCharacterization:
-    """Characterization with the sample-yaml LED display measurements."""
+    """Characterization with the sample-yaml display measurements."""
     char = DisplayCharacterization("Test Display")
     char.primaries = {
         "red": tuple(DISPLAY_PRIMARIES[0]),
@@ -81,7 +81,7 @@ def build_reloaded_config(
     filename: str,
     **register_kwargs: Any,
 ) -> tuple[OCIO.Config, str]:
-    """Register the LED display via the real generation path, serialize, reload."""
+    """Register the display via the real generation path, serialize, reload."""
     config = OCIO.Config.CreateFromFile(ACES2_STUDIO_CONFIG_URI)
     char = make_characterization()
     cs = create_display_colorspace_from_characterization(char)

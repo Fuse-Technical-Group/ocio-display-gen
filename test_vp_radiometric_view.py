@@ -144,7 +144,7 @@ def test_shoulder_matches_clamp_below_knee(
 
 # --- In-gamut core passthrough: colorimetric within the display's volume ---
 
-# AP0 scene values whose native drive stays well inside the LED display's gamut
+# AP0 scene values whose native drive stays well inside the display's gamut
 # (min/max channel ratio ≥ 0.2) and below peak (max ≤ 0.85).
 CORE_SCENE_VALUES = (
     (1.0, 0.9, 0.8),
@@ -177,7 +177,7 @@ def test_in_gamut_core_matches_matrix_only_reference(clamp_setup: Setup) -> None
 # --- Out-of-gamut hue sweep: untouched core, hue-preserving edge ---
 #
 # Sweep: Rec.2020 gamut-edge colors (a realistic content envelope,
-# strongly outside the LED display's gamut) at modest luminance, converted to
+# strongly outside the display's gamut) at modest luminance, converted to
 # AP0. Hue preservation is pinned at the view transform's output: the
 # ACES 2.0 compressor works against an approximated gamut boundary and
 # can leave a few-percent residual outside it, which the display
@@ -190,7 +190,7 @@ SAMPLES_PER_EDGE = 48
 def hue_sweep_scenes(
     samples_per_edge: int = SAMPLES_PER_EDGE,
 ) -> npt.NDArray[np.float64]:
-    """Rec.2020 gamut-edge colors in AP0, well outside the LED display's gamut."""
+    """Rec.2020 gamut-edge colors in AP0, well outside the display's gamut."""
     edges = []
     for t in np.linspace(0.05, 0.95, samples_per_edge):
         edges.append([1.0 - t, t, 0.0])
@@ -271,7 +271,7 @@ def test_out_of_gamut_sweep_preserves_hue(clamp_setup: Setup) -> None:
 
 
 def test_out_of_gamut_sweep_is_smooth(clamp_setup: Setup) -> None:
-    """Small input steps → small linear-light steps on the LED display. The
+    """Small input steps → small linear-light steps on the display. The
     code-value domain is excluded near black: the display EOTF's
     infinite slope at zero amplifies vanishing linear differences. The
     violet edge carries one known ~0.01 linear-light jump internal to
@@ -343,7 +343,7 @@ def test_description_survives_reload(shoulder_setup: Setup) -> None:
 
 # --- Highlight ceiling (§spec:view-transform) ---
 
-#: A ceiling below the test LED display's 1000 cd/m² peak.
+#: A ceiling below the test display's 1000 cd/m² peak.
 CEILING = 600.0
 
 

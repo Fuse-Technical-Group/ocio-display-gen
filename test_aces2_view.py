@@ -40,9 +40,9 @@ def view_cpu(setup: Setup) -> OCIO.CPUProcessor:
 
 
 def output_transform_cpu() -> OCIO.CPUProcessor:
-    """Raw ACES 2.0 output transform with the LED display's parameterization,
+    """Raw ACES 2.0 output transform with the display's parameterization,
     applied through a bare config: ACES2065-1 → display-linear RGB in
-    the limiting (LED display) primaries, 1.0 = 100 cd/m²."""
+    the limiting (display) primaries, 1.0 = 100 cd/m²."""
     transform = OCIO.FixedFunctionTransform(
         OCIO.FIXED_FUNCTION_ACES_OUTPUT_TRANSFORM_20,
         params=[
@@ -55,7 +55,7 @@ def output_transform_cpu() -> OCIO.CPUProcessor:
 
 
 def decode_nits(out: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-    """LED display code values → emitted nits via the display EOTF."""
+    """Display code values → emitted nits via the display EOTF."""
     nits = np.asarray(out, dtype=np.float64) ** GAMMA * PEAK_LUMINANCE
     return np.asarray(nits, dtype=np.float64)
 
@@ -93,7 +93,7 @@ def test_exposure_ramp_rolls_off(setup: Setup) -> None:
     nits_arr = np.array(nits)
     # Strictly increasing: no flat-line below peak.
     assert np.all(np.diff(nits_arr) > 0.0), f"ramp not increasing: {nits}"
-    # Never exceeds the LED display's measured peak.
+    # Never exceeds the display's measured peak.
     assert np.all(nits_arr <= PEAK_LUMINANCE), f"ramp exceeds peak: {nits}"
     # Compressive: successive doublings yield diminishing nit ratios,
     # each below linear passthrough (2x) and above flat (1x).
