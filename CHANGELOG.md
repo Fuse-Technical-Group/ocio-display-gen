@@ -1,3 +1,10 @@
+# [0.9.0](https://github.com/Fuse-Technical-Group/ocio-display-gen/compare/v0.8.2...v0.9.0) (2026-12-16)
+
+
+### Features
+
+* **manifest:** name the display's parts panel and processor ([2e46e58](https://github.com/Fuse-Technical-Group/ocio-display-gen/commit/2e46e58a4783fa87d07a7c003e4d66591a7e2533))
+
 ## [0.8.2](https://github.com/Fuse-Technical-Group/ocio-display-gen/compare/v0.8.1...v0.8.2) (2026-12-16)
 
 
