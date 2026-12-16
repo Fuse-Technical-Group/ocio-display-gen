@@ -1,202 +1,132 @@
-# OCIO Custom Display Configuration Generator
+# ocio-display-gen
 
-The **generate layer** of [color-wrangler](https://github.com/Fuse-Technical-Group/color-wrangler) — characterization-based color management for real-time playback on LED surfaces. System architecture, measurement sessions, and verification policy live in the umbrella; this repo turns measurements into OCIO configs.
+ocio-display-gen turns measurements of an LED wall into an
+[OpenColorIO](https://opencolorio.org) (OCIO) config. The renderer then
+maps content to what the wall can really show, so the correction happens
+where it can be inspected, instead of inside a processor whose math is
+unknown.
 
-A tool for creating and appending[^1] custom display colorspaces to existing OpenColorIO (OCIO) configurations, using measured display data including custom primaries, white point, luminance, and EOTF characteristics.
+An LED wall rarely matches a broadcast standard. Its primaries, white
+point, peak luminance, and response are whatever the panels and their
+processor produce. ocio-display-gen reads those as measured, registers the
+wall as a display in a prebuilt ACES config, and offers a choice of views
+for how content reaches it. Alongside the config, it writes the values the
+wall should emit for a set of test patches, so a second measurement can
+confirm that the wall shows what the config predicts.
 
-The goal is of this system is to have the renderer or compositor handle
-the color transformation to the display's native gamut, rather than
-having an unknown algorithm in the display do the transformation.
+The output extends a full ACES studio config rather than shipping the wall
+on its own. Many programs that read OCIO, including Disguise media
+servers, load exactly one config and cannot merge two at run time, so the
+wall's display has to live beside every color space the show already uses.
 
-## Features
+## Installation
 
-- **Display Characterization**: Create colorspaces from measured display data
-- **Single EOTF Support**: PQ, HLG, or Gamma EOTF based on measured display response
-- **Advanced Gamut Mapping**: Multiple strategies for handling out-of-gamut colors
-- **YAML Configuration**: Easy-to-edit YAML configuration files
-- **Validation**: Comprehensive validation of display measurements
-- **Flexible Validation**: External validation settings file automatically loaded by scripts
-- **Base Config Selection**: Load OCIO configurations using the `ocio://` scheme with structured version selection
+ocio-display-gen needs Python 3.11 or later and
+[uv](https://docs.astral.sh/uv/). From a clone of the repository, install
+the dependencies:
 
-## Quick Start
-
-### Option 1: Using Astral UV package management (Recommended)
-
-1. **Install UV** (if not already installed):
-
-   ```bash
-   # On Windows
-   powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-   
-   # On macOS/Linux
-   curl -LsSf https://astral.sh/uv/install.sh | sh
-   ```
-
-2. **Install dependencies and create virtual environment**:
-
-   ```bash
-   uv sync
-   ```
-
-3. **Edit configuration files**:
-   - `show_manifest.yaml` - Your show decisions (naming, signal contract, base config selection) and the promotion pointer to the measurements artifact
-   - `measurements/ftg_bench_20260811.yaml` - Measurements artifact of record, machine-written by a `color-wrangler characterize` session
-   - `validation_settings.yaml` - Validation parameters (optional, uses defaults if missing)
-
-4. **Generate custom configuration**:
-
-   ```bash
-   uv run ./OCIODisplayGen.py
-   ```
-
-### Option 2: Using Traditional pip Python package management
-
-1. **Install dependencies**:
-
-   ```bash
-   pip install -e .
-   ```
-
-2. **Edit configuration files**:
-   - `show_manifest.yaml` - Your show decisions (naming, signal contract, base config selection) and the promotion pointer to the measurements artifact
-   - `measurements/ftg_bench_20260811.yaml` - Measurements artifact of record, machine-written by a `color-wrangler characterize` session
-   - `validation_settings.yaml` - Validation parameters (optional, uses defaults if missing)
-
-3. **Generate custom configuration**:
-
-   ```bash
-   python OCIODisplayGen.py
-   ```
-
-## Verification Handoff
-
-Each run writes two more artifacts beside the config
-(`custom_display_config.ocio` in the shipped sample):
-
-- `custom_display_config.predictions.yaml` — for each probe patch, the
-  scene-linear content that produces it, the code values the config
-  emits, and the CIE XYZ the wall is predicted to emit in cd/m². Bound
-  to the config by sha256; never hand-edited.
-- `custom_display_config.probe/` — two solid-color images per patch:
-  a 16-bit PNG holding exactly the predicted code values (a
-  provenance and instrument-side record, not a playback stimulus),
-  and a float32 EXR holding the scene-linear content in the config's
-  scene reference space — the stimulus for verifying the deployed
-  renderer. When displaying an EXR, tag it as the scene reference the
-  predictions file names; the input space is load-bearing.
-
-Drive the predicted code values on the wall (or display the EXRs
-through the config on the show renderer), measure each patch, and
-compare against the predictions. Judging the residuals (ΔE2000, unity
-exponent) belongs to OLE-Toolset, not to this tool.
-
-To identify a predictions file found on a show machine and confirm it
-still describes the config sitting next to it:
-
-```bash
-uv run ./OCIODisplayGen.py --check-predictions custom_display_config.predictions.yaml
+```sh
+uv sync
 ```
-
-It exits nonzero when the config's bytes no longer match the recorded
-hash — those predictions describe a different config.
-
-## Configuration Files
-
-### Show manifest (`show_manifest.yaml`)
-
-Human-authored and reviewed. Contains:
-
-- Show naming (panel and processor identity)
-- Intended processor signal contract (EOTF, intensity, processing state)
-- Base OCIO configuration selection (type, versions)
-- White point policy and VP Radiometric settings (nits anchor, overflow policy)
-- Validation mode
-- Promotion pointer to the measurements artifact of record:
-  `measurements: {file, sha256}`
-
-### Measurements artifact (`measurements/*.yaml`)
-
-Machine-written by a characterization session, immutable, never
-hand-edited (the shipped `measurements/ftg_bench_20260811.yaml` was
-measured by color-wrangler on the FTG bench rig). Contains measured primaries and white point, black
-level and peak luminance, ambient floor, instrument identity,
-processor-state snapshot, and timestamps. Accept a measurement run by
-recording its sha256 in the show manifest's promotion pointer;
-generation refuses when the artifact on disk no longer matches the
-recorded hash.
-
-The shipped `show_manifest.yaml` and `measurements/ftg_bench_20260811.yaml`
-are a working example; see those files for the schema.
-
-## Base OCIO Configuration Selection
-
-The system loads base configurations using the `ocio://` scheme, which provides access to pre-built OCIO configurations:
-
-### Configuration Types
-
-- **`studio`**: Studio workflow configuration (default)
-- **`aces`**: ACES-only configuration  
-- **`custom`**: Custom configuration
-
-### Version Components
-
-- **`config_version`**: Configuration version (e.g., "v2.1.0", "v2.0.0")
-- **`aces_version`**: ACES version (e.g., "v1.3", "v1.2")
-- **`ocio_version`**: OCIO version (e.g., "v2.3", "v2.2")
-
-### Available Configurations
-
-The system constructs URLs in the format:
-
-```text
-ocio://{type}-config-{config_version}_aces-{aces_version}_ocio-{ocio_version}
-```
-
-Available base configurations:
-
-- **`ocio://studio-config-v2.1.0_aces-v1.3_ocio-2.3`** - Latest studio workflow
-- **`ocio://aces-config-v2.1.0_aces-v1.3_ocio-2.3`** - Latest ACES-only workflow
-
-## Gamut Mapping Strategies
-
-- **`clip`**: Hard clipping at gamut boundary
-- **`perceptual`**: Perceptual gamut mapping (preserves relationships)
-- **`saturation`**: Saturation-preserving mapping
-- **`relative`**: Relative colorimetric mapping
-- **`absolute`**: Absolute colorimetric mapping
-- **`soft_clip`**: Roll-off approach preserving response through most of gamut
-- **`adaptive`**: Content-aware adaptive mapping
-- **`hue_preserving`**: Hue-preserving mapping with saturation compression
 
 ## Usage
 
-1. **Set OCIO environment variable**:
+Generate a config from the show manifest in the working directory:
 
-   ```bash
-   # On Windows (PowerShell)
-   $env:OCIO = "C:\path\to\your\custom_display_config.ocio"
-   
-   # On macOS/Linux
-   export OCIO=/path/to/your/custom_display_config.ocio
-   ```
+```sh
+uv run ocio-display-gen
+```
 
-2. **Select display colorspace in your application**:
-   - Use the generated display colorspace for your measured display
+The repository ships a manifest and a measured wall, so the command
+produces a config without any setup. It writes three things beside the
+manifest:
 
-## Documentation
+- `custom_display_config.ocio`, the config.
+- `custom_display_config.predictions.yaml`, the light each test patch
+  should produce.
+- `custom_display_config.probe/`, two images for each test patch.
 
-- [Display Characterization Guide](DISPLAY_CHARACTERIZATION.md) - Detailed setup and usage
-- [Gamut Mapping Guide](GAMUT_MAPPING_GUIDE.md) - Gamut mapping strategies explained
+To read a different manifest or write somewhere else, pass `--manifest`
+or `--output-dir`.
 
-## Requirements
+To use the config, point a program that reads OCIO at it, then choose the
+wall's display and one of its views:
 
-- Python 3.8+
-- PyOpenColorIO
-- colour-science
-- PyYAML (for YAML configuration)
+```sh
+export OCIO=/path/to/custom_display_config.ocio
+```
+
+In PowerShell, set `$env:OCIO` instead.
+
+### Views
+
+A view is a rendering intent. The wall carries three, and an operator
+switches between them in that program without generating the config
+again.
+
+| View | Use it for |
+| --- | --- |
+| VP Radiometric (default) | A wall photographed as a light source. Scene-linear values become absolute light, and only colors past the wall's gamut are compressed. |
+| ACES 2.0 | A wall showing finished pictures, such as image magnification or brand content. The ACES 2.0 output transform tone-maps to the wall's measured peak and primaries. |
+| Colorimetric | Measurement and verification. No rendering, and a hard clip at the gamut boundary. |
+
+### The show manifest
+
+`show_manifest.yaml` holds the decisions a person makes and reviews.
+Every field in the shipped file carries a comment, so it doubles as the
+reference:
+
+- The names of the panel and processor, which compose the display's name.
+- The signal contract the processor is locked to: its transfer function,
+  intensity, and processing features.
+- The base ACES config, chosen by `ocio://` URI. The shipped manifest
+  selects the ACES 2.0 studio config for OCIO 2.5. For a program built on an
+  older OCIO, the file's comment gives the ACES 1.3 values.
+- How content white maps to the wall's white, and where highlights stop.
+- The scene-linear brightness of VP Radiometric, and how it treats light
+  brighter than the wall's peak.
+- A pointer to the measurements to use.
+
+### Accepting measurements
+
+A measurements file is written by the instrument session that took the
+measurements, and nobody edits it. The manifest points at one by path and
+by its SHA-256 hash. Recording that hash is the act of accepting the
+measurements, and generation refuses to run if the file on disk no longer
+matches it:
+
+```sh
+shasum -a 256 measurements/<file>.yaml
+```
+
+## Verifying the wall
+
+Each test patch has two images in the probe directory. The PNG holds the
+exact code values the config should send to the wall. The EXR holds the
+scene-linear content that produces those code values, in the config's
+scene reference space, for testing the show's own renderer. Tag an EXR as
+that space when you play it.
+
+Show each patch on the wall, measure it, and compare the reading with the
+predictions file. Judging the differences belongs to
+[OLE-Toolset](https://github.com/OpenLEDEval/OLE-Toolset).
+
+A predictions file can sit on a show machine long after it was written.
+To confirm that it still describes the config beside it, check it:
+
+```sh
+uv run ocio-display-gen --check-predictions custom_display_config.predictions.yaml
+```
+
+The command exits non-zero when the config's bytes have changed since the
+predictions were written.
+
+## Development
+
+Run the tests with `uv run pytest`. The design is recorded in
+[REQUIREMENTS.md](REQUIREMENTS.md), [SPEC.md](SPEC.md), and
+[ROADMAP.md](ROADMAP.md).
 
 ## License
 
-BSD 3-Clause License - see [LICENSE](LICENSE) file for details.
-
-[^1]: We append/modify rather than creating a dedicated OCIO config because many (?) systems such as Disguise that can use OCIO can only load one config at a time, and cannot merge OCIO components at runtime.
+BSD 3-Clause. See [LICENSE](LICENSE).
