@@ -9,9 +9,9 @@ import ocio_display_gen._core as OCIODisplayGen
 import PyOpenColorIO as OCIO
 from conftest import (
     ACES2_STUDIO_CONFIG_URI,
+    DISPLAY_PRIMARIES,
+    DISPLAY_WHITEPOINT,
     STUDIO_CONFIG_URI,
-    WALL_PRIMARIES,
-    WALL_WHITEPOINT,
     make_characterization,
 )
 from ocio_display_gen._core import (
@@ -85,16 +85,16 @@ def test_missing_interchange_roles_raise() -> None:
 def test_matrix_matches_colour_science_xyz_to_native() -> None:
     matrix_4x4 = create_display_xyz_to_native_matrix(make_characterization())
 
-    wall = colour.RGB_Colourspace(
-        "Wall", WALL_PRIMARIES, np.array(WALL_WHITEPOINT), "Wall White"
+    display_cs = colour.RGB_Colourspace(
+        "Display", DISPLAY_PRIMARIES, np.array(DISPLAY_WHITEPOINT), "Display White"
     )
-    wall.use_derived_transformation_matrices()
+    display_cs.use_derived_transformation_matrices()
     cat = colour.adaptation.matrix_chromatic_adaptation_VonKries(
         colour.xy_to_XYZ(np.array(D65_WHITE_XY)),
-        colour.xy_to_XYZ(np.array(WALL_WHITEPOINT)),
+        colour.xy_to_XYZ(np.array(DISPLAY_WHITEPOINT)),
         transform="CAT02",
     )
-    expected = wall.matrix_XYZ_to_RGB @ cat
+    expected = display_cs.matrix_XYZ_to_RGB @ cat
 
     assert matrix_4x4.shape == (4, 4)
     assert np.allclose(matrix_4x4[:3, :3], expected, atol=1e-10)
@@ -111,12 +111,12 @@ def test_no_scene_referred_hardcode_remains() -> None:
     # The generated matrix is the XYZ-based computation — not an
     # RGB-to-RGB matrix from any scene reference space.
     matrix_4x4 = create_display_xyz_to_native_matrix(make_characterization())
-    wall = colour.RGB_Colourspace(
-        "Wall", WALL_PRIMARIES, np.array(WALL_WHITEPOINT), "Wall White"
+    display_cs = colour.RGB_Colourspace(
+        "Display", DISPLAY_PRIMARIES, np.array(DISPLAY_WHITEPOINT), "Display White"
     )
-    wall.use_derived_transformation_matrices()
+    display_cs.use_derived_transformation_matrices()
     for scene_space in ("ACEScg", "ACES2065-1"):
         rgb_to_rgb = colour.matrix_RGB_to_RGB(
-            colour.RGB_COLOURSPACES[scene_space], wall
+            colour.RGB_COLOURSPACES[scene_space], display_cs
         )
         assert not np.allclose(matrix_4x4[:3, :3], rgb_to_rgb, atol=1e-3)

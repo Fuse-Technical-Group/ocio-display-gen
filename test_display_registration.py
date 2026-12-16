@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for registering the wall as a named OCIO display."""
+"""Tests for registering the LED display as a named OCIO display."""
 
 import numpy as np
 import pytest
@@ -23,10 +23,10 @@ def base_displays() -> list[str]:
 
 @pytest.fixture(scope="module")
 def reloaded(tmp_path_factory: pytest.TempPathFactory) -> tuple[OCIO.Config, str]:
-    return build_reloaded_config(tmp_path_factory, "wall_config.ocio")
+    return build_reloaded_config(tmp_path_factory, "display_config.ocio")
 
 
-def test_wall_display_is_listed(reloaded: tuple[OCIO.Config, str]) -> None:
+def test_led_display_is_listed(reloaded: tuple[OCIO.Config, str]) -> None:
     cfg, display_name = reloaded
     assert display_name in list(cfg.getDisplays())
 
@@ -61,10 +61,10 @@ def test_colorimetric_view_reproduces_display_code_values(
         OCIO.TRANSFORM_DIR_FORWARD,
     )
     cpu = proc.getDefaultCPUProcessor()
-    # 1000 nits D65 white = wall peak → code value 1.0 per channel
+    # 1000 nits D65 white = display peak → code value 1.0 per channel
     out = cpu.applyRGB(list(d65_xyz(10.0)))
     assert np.allclose(out, [1.0, 1.0, 1.0], atol=1e-4)
-    # 100 nits on a 1000-nit wall: linear 0.1 → 0.1**(1/2.4)
+    # 100 nits on a 1000-nit display: linear 0.1 → 0.1**(1/2.4)
     expected = (100.0 / PEAK_LUMINANCE) ** (1.0 / GAMMA)
     out = cpu.applyRGB(list(d65_xyz(1.0)))
     assert np.allclose(out, [expected] * 3, atol=1e-4)

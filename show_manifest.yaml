@@ -99,10 +99,11 @@ ocio:
     config_version: "v4.0.0"    # config version (e.g., v4.0.0, v2.1.0)
     aces_version: "v2.0"        # ACES version (e.g., v2.0, v1.3)
     ocio_version: "v2.5"        # OCIO version (e.g., v2.5, v2.3)
-  # White point policy: how content white (D65) maps to the wall's native white.
-  #   "adapted" (default): chromatic adaptation to wall white — full brightness
+  # White point policy: how content white (D65) maps to the LED display's
+  # native white.
+  #   "adapted" (default): chromatic adaptation to display white — full brightness
   #   "absolute": no adaptation — exact chromaticity, costs peak brightness
-  #               and may single-channel clip when wall white differs from D65
+  #               and may single-channel clip when display white differs from D65
   white_point_policy: "adapted"
   # HIGHLIGHT CEILING (§spec:view-transform)
   # cd/m² both rendering views limit highlights at: the ACES 2.0 tone

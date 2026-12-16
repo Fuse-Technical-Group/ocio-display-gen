@@ -7,10 +7,10 @@ import pytest
 
 import PyOpenColorIO as OCIO
 from conftest import (
+    DISPLAY_PRIMARIES,
+    DISPLAY_WHITEPOINT,
     GAMMA,
     PEAK_LUMINANCE,
-    WALL_PRIMARIES,
-    WALL_WHITEPOINT,
     build_reloaded_config,
     make_characterization,
     scene_view_cpu,
@@ -31,7 +31,7 @@ EXPOSURE_RAMP = (0.18, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0)
 
 @pytest.fixture(scope="module")
 def setup(tmp_path_factory: pytest.TempPathFactory) -> Setup:
-    return build_reloaded_config(tmp_path_factory, "wall_aces2.ocio")
+    return build_reloaded_config(tmp_path_factory, "display_aces2.ocio")
 
 
 def view_cpu(setup: Setup) -> OCIO.CPUProcessor:
@@ -40,22 +40,22 @@ def view_cpu(setup: Setup) -> OCIO.CPUProcessor:
 
 
 def output_transform_cpu() -> OCIO.CPUProcessor:
-    """Raw ACES 2.0 output transform with the wall's parameterization,
+    """Raw ACES 2.0 output transform with the LED display's parameterization,
     applied through a bare config: ACES2065-1 → display-linear RGB in
-    the limiting (wall) primaries, 1.0 = 100 cd/m²."""
+    the limiting (LED display) primaries, 1.0 = 100 cd/m²."""
     transform = OCIO.FixedFunctionTransform(
         OCIO.FIXED_FUNCTION_ACES_OUTPUT_TRANSFORM_20,
         params=[
             PEAK_LUMINANCE,
-            *WALL_PRIMARIES.flatten().tolist(),
-            *WALL_WHITEPOINT,
+            *DISPLAY_PRIMARIES.flatten().tolist(),
+            *DISPLAY_WHITEPOINT,
         ],
     )
     return OCIO.Config().getProcessor(transform).getDefaultCPUProcessor()
 
 
 def decode_nits(out: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-    """Wall code values → emitted nits via the display EOTF."""
+    """LED display code values → emitted nits via the display EOTF."""
     nits = np.asarray(out, dtype=np.float64) ** GAMMA * PEAK_LUMINANCE
     return np.asarray(nits, dtype=np.float64)
 
@@ -93,7 +93,7 @@ def test_exposure_ramp_rolls_off(setup: Setup) -> None:
     nits_arr = np.array(nits)
     # Strictly increasing: no flat-line below peak.
     assert np.all(np.diff(nits_arr) > 0.0), f"ramp not increasing: {nits}"
-    # Never exceeds the wall's measured peak.
+    # Never exceeds the LED display's measured peak.
     assert np.all(nits_arr <= PEAK_LUMINANCE), f"ramp exceeds peak: {nits}"
     # Compressive: successive doublings yield diminishing nit ratios,
     # each below linear passthrough (2x) and above flat (1x).
@@ -169,7 +169,7 @@ CEILING = 600.0
 @pytest.fixture(scope="module")
 def ceiling_setup(tmp_path_factory: pytest.TempPathFactory) -> Setup:
     return build_reloaded_config(
-        tmp_path_factory, "wall_aces2_ceiling.ocio", highlight_ceiling=CEILING
+        tmp_path_factory, "display_aces2_ceiling.ocio", highlight_ceiling=CEILING
     )
 
 

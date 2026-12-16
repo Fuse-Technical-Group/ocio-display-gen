@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for the verification handoff (§spec:verification): the probe
-patch set, predicted on-wall XYZ, the predictions artifact's round-trip
+patch set, the XYZ predicted on the LED display, the predictions artifact's round-trip
 and config binding, and the probe imagery the session displays.
 
 The ΔE2000 and unity-exponent analysis lives here rather than in the
@@ -82,8 +82,8 @@ def generate_sample_config(path: Path) -> Tuple[str, DisplayCharacterization]:
 
 @pytest.fixture(scope="module")
 def generated(tmp_path_factory: pytest.TempPathFactory) -> Tuple[Path, Any]:
-    """The sample wall generated to disk, plus its predictions."""
-    path = tmp_path_factory.mktemp("predictions") / "wall.ocio"
+    """The sample LED display's config generated to disk, plus its predictions."""
+    path = tmp_path_factory.mktemp("predictions") / "display.ocio"
     display, char = generate_sample_config(path)
     config = OCIO.Config.CreateFromFile(str(path))
     predictions = build_predictions(config, display, char, NITS_ANCHOR, str(path))
@@ -116,7 +116,7 @@ def test_probe_patch_set_spans_black_to_full_neutral() -> None:
     drives = {patch.id: patch.drive for patch in PROBE_PATCHES}
     assert drives["neutral_000"] == (0.0, 0.0, 0.0)
     assert drives["neutral_100"] == (1.0, 1.0, 1.0)
-    # Six chromatic axes at full drive probe the wall's gamut boundary.
+    # Six chromatic axes at full drive probe the LED display's gamut boundary.
     for axis in ("red", "green", "blue", "cyan", "magenta", "yellow"):
         assert f"{axis}_100" in drives
 
@@ -126,18 +126,18 @@ def test_probe_patch_set_spans_black_to_full_neutral() -> None:
 # ---------------------------------------------------------------------
 
 
-def wall_native_to_xyz_matrix(
+def display_native_to_xyz_matrix(
     char: DisplayCharacterization,
 ) -> npt.NDArray[np.float64]:
-    """Wall native RGB → CIE XYZ (D65-adapted), built independently of
-    the generator: derived primaries matrix, then wall white → D65."""
+    """LED display native RGB → CIE XYZ (D65-adapted), built independently
+    of the generator: derived primaries matrix, then display white → D65."""
     space = colour.RGB_Colourspace(
         char.name,
         np.array(
             [char.primaries["red"], char.primaries["green"], char.primaries["blue"]]
         ),
         np.asarray(char.white_point),
-        "Wall White",
+        "Display White",
     )
     space.use_derived_transformation_matrices()
     cat = colour.adaptation.matrix_chromatic_adaptation_VonKries(
@@ -164,12 +164,12 @@ def ap0_to_xyz_d65_matrix() -> npt.NDArray[np.float64]:
 def test_predicted_xyz_matches_colour_science_display_model(
     generated: Tuple[Path, Any],
 ) -> None:
-    """Every prediction states: drive the wall with these code values and
+    """Every prediction states: drive the LED display with these code values and
     it emits this XYZ. Reproduce that claim with colour-science."""
     _, predictions = generated
     manifest, measurements = load_sample_inputs()
     char = create_characterization(manifest, measurements)
-    matrix = wall_native_to_xyz_matrix(char)
+    matrix = display_native_to_xyz_matrix(char)
     for patch in predictions.patches:
         linear = np.asarray(patch.code_value, dtype=np.float64) ** char.gamma_value
         expected = matrix @ (linear * char.peak_luminance)
@@ -180,7 +180,7 @@ def test_neutral_ramp_matches_colour_science_end_to_end(
     generated: Tuple[Path, Any],
 ) -> None:
     """Neutrals sit in the gamut compressor's untouched core, so the
-    whole scene-linear → on-wall chain reduces to anchor scale plus the
+    whole chain from scene-linear to emitted light reduces to anchor scale plus the
     AP0 → XYZ matrix."""
     _, predictions = generated
     matrix = ap0_to_xyz_d65_matrix()
@@ -209,7 +209,7 @@ def measurable_neutrals(
 
 
 def test_neutral_ramp_has_unity_system_gamma(generated: Tuple[Path, Any]) -> None:
-    """Scene-linear light and on-wall light are proportional: the defining
+    """Scene-linear light and emitted light are proportional: the defining
     property of VP Radiometric (§spec:view-transform)."""
     _, predictions = generated
     exponent = log_log_slope(
@@ -238,7 +238,7 @@ def test_predictions_record_the_config_hash(generated: Tuple[Path, Any]) -> None
 def test_predictions_round_trip_byte_identical(generated: Tuple[Path, Any]) -> None:
     _, predictions = generated
     text = emit_predictions(predictions)
-    reparsed = parse_predictions(text.encode("utf-8"), "wall.predictions.yaml")
+    reparsed = parse_predictions(text.encode("utf-8"), "display.predictions.yaml")
     assert emit_predictions(reparsed) == text
     assert reparsed == predictions
 
@@ -304,7 +304,7 @@ ESCAPING_NAMES = [
     "../victim.ocio",
     "../../etc/passwd",
     "/etc/passwd",
-    "sub/dir/wall.ocio",
+    "sub/dir/display.ocio",
     "..\\victim.ocio",  # a separator on NT, an ordinary character on POSIX
     "C:victim.ocio",  # drive-relative: ntpath.join discards the base
     "C:\\victim.ocio",
@@ -325,7 +325,7 @@ def test_predictions_refuse_a_config_outside_their_own_directory(
     digest of any readable file (§spec:provenance)."""
     data = tampered_predictions(generated, config_file=config_file)
     with pytest.raises(ValueError, match="is not a bare filename"):
-        parse_predictions(data, "wall.predictions.yaml")
+        parse_predictions(data, "display.predictions.yaml")
 
 
 @pytest.mark.parametrize("patch_id", ESCAPING_NAMES)
@@ -340,7 +340,7 @@ def test_predictions_refuse_patch_ids_that_are_not_filenames(
     document["patches"][0]["id"] = patch_id
     with pytest.raises(ValueError, match="is not a bare filename"):
         parse_predictions(
-            yaml.safe_dump(document).encode("utf-8"), "wall.predictions.yaml"
+            yaml.safe_dump(document).encode("utf-8"), "display.predictions.yaml"
         )
 
 
@@ -354,10 +354,10 @@ def test_predictions_refuse_unprintable_strings(
     """check_predictions prints these fields as a trust signal, so a
     newline or ANSI escape could forge the verdict the operator reads —
     the same reason the emit side refuses them (§spec:provenance)."""
-    injected = "Wall\n   ✓ 'wall.ocio' matches the recorded hash"
+    injected = "Display\n   ✓ 'display.ocio' matches the recorded hash"
     data = tampered_predictions(generated, **{field: injected})
     with pytest.raises(ValueError, match="unprintable"):
-        parse_predictions(data, "wall.predictions.yaml")
+        parse_predictions(data, "display.predictions.yaml")
 
 
 def test_predictions_refuse_unprintable_patch_ids(generated: Tuple[Path, Any]) -> None:
@@ -367,7 +367,7 @@ def test_predictions_refuse_unprintable_patch_ids(generated: Tuple[Path, Any]) -
     document["patches"][0]["id"] = "neutral_100\n   ✓ forged"
     with pytest.raises(ValueError, match="unprintable"):
         parse_predictions(
-            yaml.safe_dump(document).encode("utf-8"), "wall.predictions.yaml"
+            yaml.safe_dump(document).encode("utf-8"), "display.predictions.yaml"
         )
 
 
@@ -380,7 +380,7 @@ def test_handoff_artifacts_are_byte_deterministic(tmp_path: Path) -> None:
     for run in ("first", "second"):
         directory = tmp_path / run
         directory.mkdir()
-        path = directory / "wall.ocio"
+        path = directory / "display.ocio"
         display, char = generate_sample_config(path)
         config = OCIO.Config.CreateFromFile(str(path))
         predictions = build_predictions(config, display, char, NITS_ANCHOR, str(path))
@@ -416,7 +416,7 @@ def test_handoff_artifacts_are_byte_deterministic(tmp_path: Path) -> None:
 def write_synthetic_measurements(
     path: Path, patches: Tuple[PatchPrediction, ...]
 ) -> Path:
-    """A session's measurement file for a perfect wall: measured XYZ
+    """A session's measurement file for a perfect LED display: measured XYZ
     equal to the prediction."""
     path.write_text(
         yaml.safe_dump({p.id: [float(v) for v in p.xyz] for p in patches}),
@@ -452,13 +452,13 @@ def unity_exponent(
     predictions: Tuple[PatchPrediction, ...], measured: Dict[str, List[float]]
 ) -> float:
     """Log-log slope of measured against predicted neutral luminance —
-    1.0 when the wall tracks the prediction with no residual gamma."""
+    1.0 when the LED display tracks the prediction with no residual gamma."""
     return log_log_slope(
         [(p.xyz[1], measured[p.id][1]) for p in measurable_neutrals(predictions)]
     )
 
 
-def test_perfect_wall_passes_the_umbrella_thresholds(
+def test_perfect_display_passes_the_umbrella_thresholds(
     generated: Tuple[Path, Any], tmp_path: Path
 ) -> None:
     _, predictions = generated
@@ -502,7 +502,7 @@ def test_perturbed_ramp_breaks_the_unity_exponent(
         tmp_path / "measured.yaml", predictions.patches
     )
     measured = yaml.safe_load(measurement_file.read_text(encoding="utf-8"))
-    # A wall running an extra gamma of 1.1 on top of the config.
+    # An LED display running an extra gamma of 1.1 on top of the config.
     for patch in predictions.patches:
         if patch.id.startswith("neutral_") and patch.xyz[1] > 0.0:
             measured[patch.id] = [
