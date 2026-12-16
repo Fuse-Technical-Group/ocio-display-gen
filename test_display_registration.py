@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for registering the LED display as a named OCIO display."""
+"""Tests for registering the display as a named OCIO display."""
 
 import numpy as np
 import pytest

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the LED display's display-referred colorspace builder."""
+"""Tests for the display-referred colorspace builder."""
 
 import colour
 import numpy as np
@@ -33,8 +33,8 @@ PQ_1000_NITS = 0.75183
 
 
 def display_processor(char: DisplayCharacterization) -> OCIO.CPUProcessor:
-    """Add the LED display's colorspace to the studio config and return
-    a display-reference → LED display CPU processor."""
+    """Add the display's colorspace to the studio config and return
+    a display-reference → native-RGB CPU processor."""
     config = OCIO.Config.CreateFromFile(STUDIO_CONFIG_URI)
     cs = create_display_colorspace_from_characterization(char)
     config.addColorSpace(cs)
@@ -158,9 +158,9 @@ def test_absolute_policy_reproduces_d65_chromaticity() -> None:
         )
     )
     rgb = matrix[:3, :3] @ colour.xy_to_XYZ(np.array(D65_WHITE_XY))
-    # No adaptation: D65 white lands off the LED display's neutral axis.
+    # No adaptation: D65 white lands off the display's neutral axis.
     assert not np.allclose(rgb, [rgb[0]] * 3, atol=1e-4)
-    # Colorimetrically exact: back through the LED display's RGB→XYZ, the
+    # Colorimetrically exact: back through the display's RGB→XYZ, the
     # chromaticity is still D65.
     xy = colour.XYZ_to_xy(non_d65_display_space().matrix_RGB_to_XYZ @ rgb)
     assert np.allclose(xy, D65_WHITE_XY, atol=1e-6)

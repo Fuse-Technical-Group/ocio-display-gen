@@ -1,7 +1,7 @@
 [project]
 name = "ociodisplaygen"
 version = "0.1.0"
-description = "OCIO configuration generator for LED displays using measured native primaries and luminance"
+description = "OCIO configuration generator for displays with non-standard primaries, using measured native primaries and luminance"
 authors = [
     { name = "Fuse Technical Group", email = "oss@fuse-tg.com" }
 ]

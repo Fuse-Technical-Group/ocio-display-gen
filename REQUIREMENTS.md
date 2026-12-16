@@ -17,7 +17,7 @@ recorded in the umbrella.
 ## Success criteria §req:success-criteria
 
 - The generated config loads in target OCIO runtimes (Disguise
-  confirmed): the LED display appears as a named OCIO display with
+  confirmed): the display appears as a named OCIO display with
   selectable views, no runtime errors, no version incompatibility.
 - Re-running on the same inputs reproduces the same config, byte for
   byte — the foundation of hash-based provenance.
@@ -58,7 +58,7 @@ recorded in the umbrella.
 
 - As a color/engineering lead, I run the generator against a promoted
   measurements artifact and load the resulting config in Disguise — so
-  scene-linear content renders correctly on the LED display without
+  scene-linear content renders correctly on the display without
   touching processor color settings.
 - As a lead handed a config of unknown vintage on a show machine, I
   trace it to the exact measurements and manifest that produced it,
