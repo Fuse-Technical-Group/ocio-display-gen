@@ -1,0 +1,9 @@
+# The project serves LED displays of every form, and "wall" names only one of
+# them, so the narrower word misdescribes what the generator is for.
+extends: substitution
+message: "Use '%s' instead of '%s'."
+level: error
+ignorecase: true
+swap:
+  'LED[- ]walls': LED displays
+  'LED[- ]wall': LED display
