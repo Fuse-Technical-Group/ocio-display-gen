@@ -1147,6 +1147,22 @@ def load_inputs(
     return manifest, measurements, provenance
 
 
+def _show_identity(show: Dict[str, Any], key: str) -> Dict[str, Any]:
+    """
+    Return the manifest's `panel` or `processor` identity block.
+
+    The keys once carried an `led_` prefix, and manifests written then
+    still load. Naming both spellings is refused, because the two could
+    disagree and neither has a claim to win.
+    """
+    legacy = f"led_{key}"
+    if key in show and legacy in show:
+        raise ValueError(
+            f"show manifest names both '{key}' and '{legacy}'; keep '{key}'"
+        )
+    return show[key] if key in show else show[legacy]
+
+
 def create_characterization(
     manifest: Dict[str, Any], measurements: Dict[str, Any]
 ) -> DisplayCharacterization:
@@ -1159,10 +1175,10 @@ def create_characterization(
     show = manifest["show"]
 
     # Display name composes from panel and processor identity
-    panel = show["led_panel"]
+    panel = _show_identity(show, "panel")
     panel_name = f"{panel['manufacturer']} {panel['model']} ({panel['version']})"
 
-    processor = show["led_processor"]
+    processor = _show_identity(show, "processor")
     processor_name = (
         f"{processor['manufacturer']} {processor['model']} ({processor['version']})"
     )

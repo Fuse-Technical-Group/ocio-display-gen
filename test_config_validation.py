@@ -34,12 +34,12 @@ def make_manifest_dict(strict_mode: bool = False) -> dict[str, Any]:
         "validation": {"strict_mode": strict_mode},
         "show": {
             "description": "FTG Stage 1",
-            "led_panel": {
+            "panel": {
                 "manufacturer": "ROE",
                 "model": "Black Pearl 2 (NS)",
                 "version": "2018",
             },
-            "led_processor": {
+            "processor": {
                 "manufacturer": "Brompton",
                 "model": "S8",
                 "version": "3.5.2",
@@ -161,6 +161,34 @@ def test_shipped_samples_characterization_matches_sample_display() -> None:
     assert char.processor_intensity == SAMPLE_INTENSITY
     assert char.processor_processing_disabled is True
     assert char.white_point_policy == "adapted"
+
+
+# The panel and processor identify the display, whatever its technology.
+# Manifests written before the keys lost their LED prefix still load.
+
+SAMPLE_DISPLAY_NAME = "ROE Black Pearl 2 (NS) (2018) + Brompton S8 (3.5.2)"
+
+
+def test_display_name_composes_from_panel_and_processor() -> None:
+    char = create_characterization(make_manifest_dict(), make_measurements_dict())
+    assert char.name == SAMPLE_DISPLAY_NAME
+
+
+def test_led_prefixed_keys_still_name_the_display() -> None:
+    manifest = make_manifest_dict()
+    show = manifest["show"]
+    show["led_panel"] = show.pop("panel")
+    show["led_processor"] = show.pop("processor")
+    char = create_characterization(manifest, make_measurements_dict())
+    assert char.name == SAMPLE_DISPLAY_NAME
+
+
+@pytest.mark.parametrize("key", ["panel", "processor"])
+def test_both_spellings_of_one_key_are_refused(key: str) -> None:
+    manifest = make_manifest_dict()
+    manifest["show"][f"led_{key}"] = manifest["show"][key]
+    with pytest.raises(ValueError, match=f"led_{key}"):
+        create_characterization(manifest, make_measurements_dict())
 
 
 def test_missing_promotion_pointer_fails() -> None:

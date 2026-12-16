@@ -26,7 +26,7 @@ def reloaded(tmp_path_factory: pytest.TempPathFactory) -> tuple[OCIO.Config, str
     return build_reloaded_config(tmp_path_factory, "display_config.ocio")
 
 
-def test_led_display_is_listed(reloaded: tuple[OCIO.Config, str]) -> None:
+def test_measured_display_is_listed(reloaded: tuple[OCIO.Config, str]) -> None:
     cfg, display_name = reloaded
     assert display_name in list(cfg.getDisplays())
 

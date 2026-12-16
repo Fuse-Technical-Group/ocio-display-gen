@@ -16,11 +16,11 @@ validation:
 #   "ROE Black Pearl 2 (NS) (2018) + Brompton S8 (3.5.2)"
 show:
   description: "FTG Stage 1"
-  led_panel:
+  panel:
     manufacturer: "ROE"
     model: "Black Pearl 2 (NS)"
     version: "2018"              # Year, batch, or explicit version number
-  led_processor:
+  processor:
     manufacturer: "Brompton"
     model: "S8"
     version: "3.5.2"             # Firmware or software version
